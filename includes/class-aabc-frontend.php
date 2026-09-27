@@ -429,14 +429,16 @@ class AABC_Frontend {
 		$handle = self::HANDLE;
 		// The tag is served either from antiadblockcore.com or, with
 		// first-party delivery, from a subdomain of this very site: every
-		// optimizer has to skip both forms.
+		// optimizer has to skip both forms. The first-party path is unique to
+		// each site and has no fixed shape, so the whole subdomain is matched
+		// (same marker as tag_markers()).
 		$frags = array( 'antiadblockcore.com/s/' );
 		$hosts = array( 'antiadblockcore.com' );
 		if ( $site && ! empty( $site['id'] ) ) {
 			$frags[] = '/s/' . $site['id'] . '.js';
 		}
 		if ( $site && ! empty( $site['fpHost'] ) ) {
-			$frags[] = $site['fpHost'] . '/s/';
+			$frags[] = '//' . $site['fpHost'] . '/';
 			$hosts[] = $site['fpHost'];
 		}
 		$append = function ( $list ) use ( $frags, $handle ) {

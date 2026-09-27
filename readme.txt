@@ -4,7 +4,7 @@ Tags: anti adblock, adblock, ad blocker, adblock detector, ad revenue
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -149,6 +149,9 @@ Yes, from the plugin settings or from your dashboard. The site and its statistic
 
 == Changelog ==
 
+= 1.1.2 =
+* Fix: with first-party delivery, the exclusion entries the plugin adds to caching and optimization plugins now match your whole first-party subdomain. The first-party script address changed and the previous entry no longer matched it.
+
 = 1.1.1 =
 * First public release on WordPress.org.
 * One-click connection: the button opens the approval page in a new tab, with numbered steps, a security code to check and a clear notice (with an upgrade link) when the plan has no room for another site.
@@ -161,6 +164,9 @@ Yes, from the plugin settings or from your dashboard. The site and its statistic
 * The readme and the suggested privacy policy text describe the small first-party entry the script keeps in the visitor's browser.
 
 == Upgrade Notice ==
+
+= 1.1.2 =
+Keeps the detection script out of caching and optimization plugins with first-party delivery.
 
 = 1.1.1 =
 First public release.
