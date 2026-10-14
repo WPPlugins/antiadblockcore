@@ -493,7 +493,7 @@ class AABC_Admin_Page {
 	private function section_first_party( $site, $view, $d, $links ) {
 		$cname  = $view && isset( $view['delivery']['cname'] ) && is_array( $view['delivery']['cname'] ) ? $view['delivery']['cname'] : array();
 		$name   = isset( $cname['name'] ) ? (string) $cname['name'] : '';
-		$target = isset( $cname['target'] ) ? (string) $cname['target'] : 'fp.antiadblockcore.com';
+		$target = isset( $cname['target'] ) ? (string) $cname['target'] : '';
 		$host   = '' !== $d['host'] ? $d['host'] : ( isset( $cname['host'] ) ? (string) $cname['host'] : '' );
 		$status = $d['status'];
 		$error  = $d['error'];
@@ -521,7 +521,7 @@ class AABC_Admin_Page {
 			return;
 		}
 
-		if ( '' === $host || '' === $name ) {
+		if ( '' === $host || '' === $name || '' === $target ) {
 			echo '<p><span class="aabc-spinner"></span> ' . esc_html__( 'We are reserving the subdomain your script will be served from. Press Check in a moment to see the DNS record to create.', 'antiadblockcore' ) . '</p>';
 			echo '<p class="aabc-actions"><button type="button" class="button button-primary" data-aabc-action="check">' . esc_html__( 'Check', 'antiadblockcore' ) . '</button></p>';
 			echo '</section>';
@@ -892,7 +892,8 @@ class AABC_Admin_Page {
 		echo '<h2 id="aabc-stats-title">' . esc_html__( 'This month', 'antiadblockcore' ) . '</h2>';
 		echo '<div class="aabc-grid">';
 		echo '<div class="aabc-stat"><span class="aabc-stat__n">' . esc_html( number_format_i18n( isset( $stats['detected'] ) ? (int) $stats['detected'] : 0 ) ) . '</span><span class="aabc-stat__l">' . esc_html__( 'Ad blockers detected', 'antiadblockcore' ) . '</span></div>';
-		echo '<div class="aabc-stat"><span class="aabc-stat__n">' . esc_html( number_format_i18n( isset( $stats['resolved'] ) ? (int) $stats['resolved'] : 0 ) ) . '</span><span class="aabc-stat__l">' . esc_html__( 'Visitors who allowed ads', 'antiadblockcore' ) . '</span></div>';
+		// A view cached before the update has no recoveries yet: a dash until it refreshes.
+		echo '<div class="aabc-stat"><span class="aabc-stat__n">' . ( isset( $stats['recoveries'] ) ? esc_html( number_format_i18n( (int) $stats['recoveries'] ) ) : '–' ) . '</span><span class="aabc-stat__l">' . esc_html__( 'Recoveries', 'antiadblockcore' ) . '</span></div>';
 		echo '<div class="aabc-stat"><span class="aabc-stat__n">' . esc_html( number_format_i18n( isset( $stats['requests'] ) ? (int) $stats['requests'] : 0 ) ) . '</span><span class="aabc-stat__l">' . esc_html__( 'Page views checked', 'antiadblockcore' ) . '</span></div>';
 		echo '<div class="aabc-stat"><span class="aabc-stat__n">' . ( $last_ping ? esc_html( sprintf( /* translators: %s: human time diff */ __( '%s ago', 'antiadblockcore' ), human_time_diff( $last_ping ) ) ) : '–' ) . '</span><span class="aabc-stat__l">' . esc_html__( 'Last event', 'antiadblockcore' ) . '</span></div>';
 		echo '</div>';

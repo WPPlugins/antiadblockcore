@@ -4,7 +4,7 @@ Tags: anti adblock, adblock, ad blocker, adblock detector, ad revenue
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.2
+Stable tag: 1.1.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -14,35 +14,35 @@ Recover lost ad revenue by detecting ad blockers and showing customizable anti-a
 
 = Recover the ad revenue that ad blockers take from your site =
 
-A growing share of your visitors browse with an ad blocker. They read your content, but your ads never load, so every one of those page views earns you nothing. **AntiAdBlockCore** detects ad blockers on your WordPress site and shows those visitors a polite, customizable anti-adblock message asking them to allow ads. Visitors who whitelist your site start seeing ads again, and you get that revenue back.
+A growing share of your visitors browse with an ad blocker. They read your content, but your ads never load, so every one of those page views earns you nothing. **AntiAdBlockCore** detects ad blockers on your WordPress site and shows those visitors a customizable anti-adblock message asking them to allow ads. Visitors who whitelist your site start seeing ads again, and you get that revenue back.
 
 It is built for publishers, bloggers and media sites that live on advertising: news, recipes, tutorials, downloads, streaming, forums or any site monetized with Google AdSense, Google Ad Manager or another ad network.
 
-= Up and running in two minutes, no code to paste =
+= Up and running in minutes, no code to paste =
 
 1. Install and activate the plugin.
-2. In *Settings > AntiAdBlock Core*, click **Click here to connect your AntiAdBlock Core account**. Sign in or create your free account (no card), check the security code and approve.
+2. In *Settings > AntiAdBlock Core*, click **Click here to connect your AntiAdBlock Core account**. Sign in or create your free account (no payment method needed), check the security code and approve.
 3. The plugin verifies your domain and the detection script goes live on every page. That is it.
 
 No snippets to copy, no theme files to edit. The plugin adds the script to every page whatever your theme, and a built-in installation check confirms it is really there.
 
 = Ad blocker detection that keeps working =
 
-* **Detects the ad blockers your visitors actually use:** browser extensions such as uBlock Origin, AdBlock, AdBlock Plus and AdGuard, browsers with built-in blocking such as Brave, and DNS-level or network-wide blocking.
+* **Detects the ad blockers your visitors actually use:** browser extensions such as uBlock Origin, AdBlock, AdBlock Plus and AdGuard, browsers with built-in blocking such as Brave, and network-level blockers.
 * **Built to avoid false positives:** visitors without an ad blocker are left alone.
 * **Always up to date:** detection is maintained on the service side, so it keeps up when ad blockers change, without plugin updates.
-* **First-party delivery:** serve the script from a subdomain of your own site with a single DNS record. It stays first-party for ad blockers, which is where detection is strongest. The plugin walks you through the record step by step (including the Cloudflare grey-cloud setting) and switches over by itself when it is active. Prefer to keep it simple? Third-party delivery works too, and you can switch at any time.
+* **First-party delivery:** serve the script from a subdomain of your own site with a single DNS record, so delivery stays first-party and more reliable. The plugin walks you through the record step by step (including the Cloudflare grey-cloud setting) and switches over by itself when it is active. Prefer to keep it simple? Third-party delivery works too, and you can switch at any time.
 
 = An anti-adblock message that converts =
 
-* A polite, non-aggressive notice that explains why ads matter to your site and offers a one-click "I allowed ads, reload" flow.
+* A clear notice that explains why ads matter to your site. By default it works as an adblock wall: visitors allow ads on your site to keep reading, with step-by-step instructions for their ad blocker and a button that checks again right away.
 * Translated for your visitors.
 * Customize the message, colors, logo and look from your dashboard, and preview it without installing an ad blocker.
-* Show the message (recovery) or, on eligible plans, run in detection-only mode through the Detection API, and exclude any page or path, such as checkout or privacy pages.
+* Show the message (recovery) or, on eligible plans, run in detection-only mode, and exclude any page or path, such as checkout or privacy pages.
 
 = Measure what you recover =
 
-* Ad blocker rate, detections and visitors who allowed ads, per site.
+* Ad blocker rate, detections and recoveries, per site.
 * Pages, countries, browsers and ad blocker types in the dashboard (detailed analytics on paid plans).
 * A monthly summary right on the plugin's settings page.
 
@@ -64,7 +64,7 @@ No snippets to copy, no theme files to edit. The plugin adds the script to every
 
 = Plans =
 
-The free plan includes 10,000 detections per month, no card required. Paid plans add more detections and sites, full customization of the message and detailed analytics. Plans are managed in your AntiAdBlock Core dashboard, never inside WordPress: the plugin code is complete and the same for every plan.
+The free plan includes 10,000 detections per month, no payment method required. Paid plans add more detections and sites, full customization of the message and detailed analytics. Plans are managed in your AntiAdBlock Core dashboard, never inside WordPress: the plugin code is complete and the same for every plan.
 
 = Third-party service =
 
@@ -93,7 +93,7 @@ If your WordPress lives in a subfolder of the domain (for example `example.com/b
 
 = Is it free? =
 
-Yes, there is a free plan with 10,000 detections per month and no card required. Paid plans add detections, sites, message customization and detailed analytics.
+Yes, there is a free plan with 10,000 detections per month and no payment method required. Paid plans add detections, sites, message customization and detailed analytics.
 
 = Do I need to paste any code? =
 
@@ -149,6 +149,11 @@ Yes, from the plugin settings or from your dashboard. The site and its statistic
 
 == Changelog ==
 
+= 1.1.3 =
+* The monthly summary on the settings page now shows Recoveries, the same figure as your AntiAdBlock Core dashboard.
+* First-party setup: the DNS step appears once the service has sent the record to create.
+* Readme wording updated.
+
 = 1.1.2 =
 * Fix: with first-party delivery, the exclusion entries the plugin adds to caching and optimization plugins now match your whole first-party subdomain. The first-party script address changed and the previous entry no longer matched it.
 
@@ -164,6 +169,9 @@ Yes, from the plugin settings or from your dashboard. The site and its statistic
 * The readme and the suggested privacy policy text describe the small first-party entry the script keeps in the visitor's browser.
 
 == Upgrade Notice ==
+
+= 1.1.3 =
+The monthly summary shows Recoveries, the same figure as your dashboard.
 
 = 1.1.2 =
 Keeps the detection script out of caching and optimization plugins with first-party delivery.
