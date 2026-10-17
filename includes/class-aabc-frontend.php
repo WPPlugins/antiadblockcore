@@ -504,9 +504,8 @@ class AABC_Frontend {
 		if ( function_exists( 'sg_cachepress_purge_cache' ) ) {
 			sg_cachepress_purge_cache();
 		}
-		if ( function_exists( 'autoptimize_flush_pagecache' ) ) {
-			autoptimize_flush_pagecache();
-		}
+		// Nothing for Autoptimize: its cache holds optimized CSS and JS, not
+		// pages, and our tag is kept out of its aggregation (see above).
 		if ( class_exists( 'WpeCommon' ) && method_exists( 'WpeCommon', 'purge_varnish_cache' ) ) {
 			WpeCommon::purge_varnish_cache();
 		}

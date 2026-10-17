@@ -851,7 +851,7 @@ class AABC_Admin_Page {
 		echo '</section>';
 	}
 
-	/** Reminder: with the default settings, a logged-in editor or administrator never sees the script. */
+	/** Reminder: with the default settings, a logged-in user who can edit posts never sees the script. */
 	private function logged_in_tip() {
 		$icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"></path><path d="M1 1l22 22"></path></svg>';
 		$allowed = array(
@@ -861,7 +861,7 @@ class AABC_Admin_Page {
 		echo '<div class="aabc-tip" role="note">';
 		echo '<span class="aabc-tip__icon">' . wp_kses( $icon, $allowed ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by wp_kses().
 		echo '<div class="aabc-tip__body"><strong>' . esc_html__( 'Logged in, you will not see the script', 'antiadblockcore' ) . '</strong>';
-		echo '<p>' . esc_html__( 'By default the script does not load for logged-in editors and administrators, so your team never sees the notice and their visits stay out of the stats. You can change it below, in Settings.', 'antiadblockcore' ) . '</p>';
+		echo '<p>' . esc_html__( 'By default the script does not load for logged-in users who can edit posts (contributors, authors, editors and administrators), so your team never sees the notice and their visits stay out of the stats. You can change it below, in Settings.', 'antiadblockcore' ) . '</p>';
 		echo '<p>' . esc_html__( 'To test it yourself, log out or open your site in a private window, with an ad blocker on to see the notice. This check is not affected: it always visits your pages anonymously.', 'antiadblockcore' ) . '</p>';
 		echo '<a href="#aabc-skip-logged-in" class="aabc-tip__link" data-aabc-goto="aabc-skip-logged-in">' . esc_html__( 'Go to the setting', 'antiadblockcore' ) . ' &darr;</a>';
 		echo '</div></div>';
@@ -1009,14 +1009,14 @@ class AABC_Admin_Page {
 			echo '<p><label><input type="radio" name="insertion" value="' . esc_attr( $value ) . '"' . checked( $insertion, $value, false ) . '> <strong>' . esc_html( $t[0] ) . '</strong></label><span class="aabc-muted aabc-block aabc-indent">' . esc_html( $t[1] ) . '</span></p>';
 		}
 		echo '</fieldset>';
-		echo '<p id="aabc-skip-logged-in" class="aabc-target"><label><input type="checkbox" name="skip_logged_in" value="1"' . checked( ! empty( $settings['skip_logged_in'] ), true, false ) . '> ' . esc_html__( 'Do not run for logged-in editors and administrators', 'antiadblockcore' ) . '</label><span class="aabc-muted aabc-block aabc-indent">' . esc_html__( 'Keeps the notice away from your team while they work and their visits out of the stats.', 'antiadblockcore' ) . '</span></p></div>';
+		echo '<p id="aabc-skip-logged-in" class="aabc-target"><label><input type="checkbox" name="skip_logged_in" value="1"' . checked( ! empty( $settings['skip_logged_in'] ), true, false ) . '> ' . esc_html__( 'Do not run for logged-in users who can edit posts', 'antiadblockcore' ) . '</label><span class="aabc-muted aabc-block aabc-indent">' . esc_html__( 'Keeps the notice away from your team while they work and their visits out of the stats.', 'antiadblockcore' ) . '</span></p></div>';
 
 		echo '<div class="aabc-subsection"><h3><label for="aabc-excluded">' . esc_html__( 'Do not run on these pages', 'antiadblockcore' ) . '</label></h3>';
 		echo '<textarea id="aabc-excluded" name="excluded" rows="4" class="large-text code" placeholder="/checkout/&#10;privacy-policy">' . esc_textarea( implode( "\n", $settings['excluded'] ) ) . '</textarea>';
 		echo '<span class="aabc-muted aabc-block">' . esc_html__( 'One per line: a path prefix such as /checkout/ or a page slug such as privacy-policy. AMP pages and feeds are always skipped.', 'antiadblockcore' ) . '</span></div>';
 		echo '<p class="aabc-actions"><button type="submit" class="button button-primary">' . esc_html__( 'Save settings', 'antiadblockcore' ) . '</button> <span class="aabc-saved" hidden>' . esc_html__( 'Saved.', 'antiadblockcore' ) . '</span></p>';
 		echo '</form>';
-		echo '<p class="aabc-muted">' . esc_html__( 'Caching plugins: the script is excluded from minification and delay in WP Rocket, LiteSpeed Cache, Autoptimize, SiteGround Optimizer, Perfmatters, Flying Press and W3 Total Cache, and page caches are purged when you connect, disconnect, save, or when the script address changes. If you use another cache, purge it after changes.', 'antiadblockcore' ) . '</p>';
+		echo '<p class="aabc-muted">' . esc_html__( 'Caching plugins: the script is excluded from the JavaScript optimization (minification, deferral or delay) of WP Rocket, LiteSpeed Cache, Autoptimize, SiteGround Optimizer, Perfmatters, Flying Press and W3 Total Cache. When you connect, disconnect or save, or when the script address changes, the plugin purges the page cache of WP Rocket, LiteSpeed Cache, W3 Total Cache, WP Super Cache, SiteGround Optimizer and WP Engine. With any other cache, such as Flying Press or a CDN, purge it yourself after changes.', 'antiadblockcore' ) . '</p>';
 
 		echo '<div class="aabc-subsection aabc-danger-zone"><div class="aabc-row"><div><h3>' . esc_html__( 'Disconnect', 'antiadblockcore' ) . '</h3>';
 		echo '<p class="aabc-muted">' . esc_html__( 'Removes the script from this WordPress and revokes the plugin\'s access. The site and its data stay in your account.', 'antiadblockcore' ) . '</p></div>';

@@ -4,7 +4,7 @@ Tags: anti adblock, adblock, ad blocker, adblock detector, ad recovery
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.4
+Stable tag: 1.1.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -51,9 +51,9 @@ No snippets to copy, no theme files to edit. The plugin adds the script to every
 = Everything under control from WordPress =
 
 * **Overview:** site, account, delivery mode and status at a glance, with a Check button and a link to the step-by-step guide.
-* **Protection switch:** turn ad block protection on or off on this WordPress in one click.
+* **Protection switch:** turn ad block protection on or off on this WordPress.
 * **Installation check:** opens your home page and your latest posts and pages as an anonymous visitor and confirms the script is on each one, and off the pages you excluded.
-* **Logged-in editors and administrators are skipped by default**, so your team never sees the message and their visits stay out of the stats.
+* **Logged-in users who can edit posts are skipped by default** (contributors, authors, editors and administrators), so your team never sees the message and their visits stay out of the stats.
 * **Manual code option** for headless front ends or builders that serve their own HTML.
 
 = Works with your stack =
@@ -107,7 +107,7 @@ The script loads asynchronously, so it never blocks your page from rendering, an
 
 = Why do I not see the message on my own site? =
 
-Logged-in editors and administrators are skipped by default. Log out or open your site in a private window with an ad blocker on. You can change this in the plugin settings.
+Logged-in users who can edit posts (contributors, authors, editors and administrators) are skipped by default. Log out or open your site in a private window with an ad blocker on. You can change this in the plugin settings.
 
 = What is first-party delivery, and do I have to use it? =
 
@@ -151,6 +151,11 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 
 == Changelog ==
 
+= 1.1.5 =
+* Settings page: the caching note now separates the plugins that keep the script out of their JavaScript optimization from the page caches the plugin purges for you. Purge any other cache, such as Flying Press or a CDN, yourself after changes.
+* Removed a call to an Autoptimize function that no longer exists. The script is still excluded from Autoptimize's JavaScript optimization.
+* Clearer wording on who is skipped by default: every logged-in user who can edit posts (contributors, authors, editors and administrators), as the plugin already did.
+
 = 1.1.4 =
 * Disconnecting this WordPress from your AntiAdBlock Core dashboard now stops the script and the verification tag on your pages at the plugin's next hourly check (or when its settings page is opened), until you reconnect, and purges the page caches it supports. A tag pasted into the theme by hand has to be removed there. Disconnecting a copy of the site, such as a staging site, or changing your password does not stop it.
 * Clearer wording on the connect screen (no payment method needed), in the suggested privacy policy text and in this readme.
@@ -175,6 +180,9 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 * The readme and the suggested privacy policy text describe the small first-party entry the script keeps in the visitor's browser.
 
 == Upgrade Notice ==
+
+= 1.1.5 =
+Clearer wording on caching plugins and on who is skipped by default. No change in how the script loads.
 
 = 1.1.4 =
 Disconnecting from your dashboard now stops the script on this WordPress until you reconnect.
