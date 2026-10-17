@@ -262,8 +262,9 @@ class AABC_Admin_Page {
 				return __( 'A firewall or a Cloudflare challenge blocked the check. Allow the User-Agent "AntiAdBlockCore-Verifier" (or pause the challenge) for a minute and check again.', 'antiadblockcore' );
 			case 'hint_meta_not_found':
 				return __( 'The verification tag was not found on your home page. Purge your page cache and check again. If WordPress lives in a subfolder of the domain, use the manual method below.', 'antiadblockcore' );
-			case 'reconnect_required':
 			case 'revoked':
+				return __( 'This WordPress was disconnected from your AntiAdBlock Core dashboard, so the script is no longer added to your pages. Reconnect to turn it back on.', 'antiadblockcore' );
+			case 'reconnect_required':
 			case 'invalid_token':
 				return __( 'This site needs to reconnect (the password of the account changed or the access was revoked). The script keeps working meanwhile.', 'antiadblockcore' );
 			case 'account_inactive':
@@ -656,8 +657,8 @@ class AABC_Admin_Page {
 		echo '<div class="aabc-card aabc-connect">';
 		if ( $intro ) {
 			echo '<h2>' . esc_html__( 'Detect ad blockers and recover your ad revenue', 'antiadblockcore' ) . '</h2>';
-			echo '<p>' . esc_html__( 'AntiAdBlock Core detects ad blockers on your pages and shows a polite notice asking visitors to allow ads. Connect this site with your account: the plugin verifies the domain and installs the script for you. Nothing is sent anywhere until you click the button below.', 'antiadblockcore' ) . '</p>';
-			echo '<ol class="aabc-steps"><li>' . esc_html__( 'Click the button below: AntiAdBlock Core opens in a new tab.', 'antiadblockcore' ) . '</li><li>' . esc_html__( 'Sign in (or create your free account, no card) and approve the connection.', 'antiadblockcore' ) . '</li><li>' . esc_html__( 'Come back here: the plugin verifies your domain and the script goes live on every page.', 'antiadblockcore' ) . '</li></ol>';
+			echo '<p>' . esc_html__( 'AntiAdBlock Core detects ad blockers on your pages and shows visitors who use one a message asking them to allow ads. Connect this site with your account: the plugin verifies the domain and installs the script for you. Nothing is sent anywhere until you click the button below.', 'antiadblockcore' ) . '</p>';
+			echo '<ol class="aabc-steps"><li>' . esc_html__( 'Click the button below: AntiAdBlock Core opens in a new tab.', 'antiadblockcore' ) . '</li><li>' . esc_html__( 'Sign in (or create your free account, no payment method needed) and approve the connection.', 'antiadblockcore' ) . '</li><li>' . esc_html__( 'Come back here: the plugin verifies your domain and the script goes live on every page.', 'antiadblockcore' ) . '</li></ol>';
 		}
 		if ( $local ) {
 			echo '<p class="aabc-warn">' . esc_html( self::message_for( 'local_site' ) ) . '</p>';
@@ -666,7 +667,7 @@ class AABC_Admin_Page {
 		echo '<button type="button" class="button button-primary button-hero aabc-connect__cta" data-aabc-action="start" data-aabc-busy="' . esc_attr__( 'Opening AntiAdBlock Core…', 'antiadblockcore' ) . '"' . ( $local ? ' disabled' : '' ) . '>' . self::icon( 'plug' ) . '<span>' . esc_html__( 'Click here to connect your AntiAdBlock Core account', 'antiadblockcore' ) . '</span></button>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- icon() escapes with wp_kses().
 		echo '<div class="aabc-signup"><span class="aabc-signup__q">' . esc_html__( 'No account yet?', 'antiadblockcore' ) . '</span>';
 		echo '<a class="aabc-btn-soft" href="' . esc_url( $register ) . '" target="_blank" rel="noopener">' . self::icon( 'user-plus' ) . '<span>' . esc_html__( 'Create your free account', 'antiadblockcore' ) . '</span></a>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- icon() escapes with wp_kses().
-		echo '<span class="aabc-muted">' . esc_html__( 'Free plan, no card required', 'antiadblockcore' ) . '</span>';
+		echo '<span class="aabc-muted">' . esc_html__( 'Free plan, no payment method required', 'antiadblockcore' ) . '</span>';
 		echo '<a class="aabc-guide" href="' . esc_url( self::guide_url( array() ) ) . '" target="_blank" rel="noopener"><span class="aabc-q" aria-hidden="true">?</span> ' . esc_html__( 'Guide', 'antiadblockcore' ) . '</a></div>';
 		echo '</div>';
 		echo '<p class="aabc-muted">' . esc_html__( 'What is sent when you connect: this site\'s address and name, the WordPress, PHP and plugin versions, your admin language and whether the site is a multisite, a subfolder install or a non-production environment. Nothing else.', 'antiadblockcore' ) . ' <a href="' . esc_url( AABC_Api_Client::base() . '/privacy' ) . '" target="_blank" rel="noopener">' . esc_html__( 'Privacy', 'antiadblockcore' ) . '</a></p>';
@@ -735,10 +736,19 @@ class AABC_Admin_Page {
 	}
 
 	private function card_reconnect( $site, $state ) {
-		$code = isset( $state['last_error'] ) ? $state['last_error'] : 'reconnect_required';
+		// The message follows the mark, not the last error: a revocation noted by
+		// an older version (no mark) keeps serving, and a reconnection started and
+		// cancelled after a revocation is still stopped.
+		$c    = AABC_Connector::instance();
+		$code = $c->is_revoked() ? 'revoked' : ( empty( $state['last_error'] ) || 'revoked' === $state['last_error'] ? 'reconnect_required' : $state['last_error'] );
 		echo '<div class="aabc-card aabc-card--warning">';
 		echo '<h2>' . esc_html__( 'Reconnect required', 'antiadblockcore' ) . '</h2>';
 		echo '<p>' . esc_html( self::message_for( $code ) ) . '</p>';
+		// The plugin cannot take back a tag pasted by hand into the theme.
+		$settings = $c->settings();
+		if ( $c->is_revoked() && 'manual' === $settings['mode'] ) {
+			echo '<p class="aabc-warn">' . esc_html__( 'The tag you pasted by hand is still in your theme: remove it there too if the script should stop.', 'antiadblockcore' ) . '</p>';
+		}
 		echo '<p class="aabc-muted">' . esc_html( $site['domain'] ) . '</p>';
 		echo '<p class="aabc-actions"><button type="button" class="button button-primary" data-aabc-action="start">' . esc_html__( 'Reconnect', 'antiadblockcore' ) . '</button> <button type="button" class="button-link aabc-danger" data-aabc-action="disconnect">' . esc_html__( 'Forget this connection', 'antiadblockcore' ) . '</button></p>';
 		echo '</div>';

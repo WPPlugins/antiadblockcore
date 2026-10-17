@@ -98,6 +98,12 @@ class AABC_Connector {
 		return null !== $this->token() && null !== $this->site();
 	}
 
+	/** Access revoked from the dashboard: nothing is printed on the front end until it reconnects. */
+	public function is_revoked() {
+		$s = $this->site();
+		return $s && ! empty( $s['revoked'] );
+	}
+
 	public function is_verified() {
 		$site = $this->site();
 		return $site && ! empty( $site['verifiedAt'] );
@@ -396,11 +402,15 @@ class AABC_Connector {
 				$site['fpStatus']  = ! empty( $view['delivery']['status'] ) ? sanitize_text_field( (string) $view['delivery']['status'] ) : 'NONE';
 				$site['fpError']   = ! empty( $view['delivery']['error'] ) ? sanitize_key( (string) $view['delivery']['error'] ) : null;
 				$site['keepThird'] = self::keep_third_after( $site, $was_delivery, $was_fp_status, $was_verified, ! empty( $site['keepThird'] ) );
+				// The service answered this token: whatever was revoked is over
+				// (a reconnection cut short between storing the token and the site).
+				$was_revoked = ! empty( $site['revoked'] );
+				unset( $site['revoked'] );
 				update_option( self::OPT_SITE, $site, true );
 				// The markup changed (delivery flipped, the domain has just been
 				// verified through DNS, or the tag starts or stops being served):
 				// cached pages still carry the old one.
-				if ( $was_url !== $site['scriptUrl'] || $was_verified !== ! empty( $site['verifiedAt'] ) || $was_serving !== self::is_serving( $site ) ) {
+				if ( $was_revoked || $was_url !== $site['scriptUrl'] || $was_verified !== ! empty( $site['verifiedAt'] ) || $was_serving !== self::is_serving( $site ) ) {
 					AABC_Frontend::purge_caches();
 				}
 			}
@@ -596,11 +606,27 @@ class AABC_Connector {
 			return;
 		}
 		switch ( $res['code'] ) {
-			case 'reconnect_required':
 			case 'revoked':
+				// Disconnected on purpose from the dashboard: the script and the
+				// META stop here until the administrator reconnects. The site is
+				// kept so the settings page can offer to reconnect it, and the
+				// mark lives in it because that option is autoloaded: the front
+				// end reads it on every page view without an extra query.
+				delete_option( self::OPT_TOKEN );
+				delete_transient( self::TR_VIEW );
+				$site = $this->site();
+				if ( $site ) {
+					$site['revoked'] = true;
+					update_option( self::OPT_SITE, $site, true );
+				}
+				$this->set_state( array( 'reconnect_required' => true, 'last_error' => 'revoked' ) );
+				AABC_Frontend::purge_caches();
+				break;
+			case 'reconnect_required':
 			case 'invalid_token':
-				// The token is dead; the site and its META stay so the tag keeps
-				// serving while the administrator reconnects.
+				// The token is dead (password changed, replaced by another
+				// connection of this WordPress...): the site and its META stay so
+				// the tag keeps serving while the administrator reconnects.
 				delete_option( self::OPT_TOKEN );
 				delete_transient( self::TR_VIEW );
 				$this->set_state( array( 'reconnect_required' => true, 'last_error' => $res['code'] ) );

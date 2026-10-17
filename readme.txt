@@ -1,14 +1,14 @@
 === AntiAdBlockCore – AdBlock Recovery ===
 Contributors: antiadblockcore
-Tags: anti adblock, adblock, ad blocker, adblock detector, ad revenue
+Tags: anti adblock, adblock, ad blocker, adblock detector, ad recovery
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.3
+Stable tag: 1.1.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Recover lost ad revenue by detecting ad blockers and showing customizable anti-adblock messages on your WordPress site.
+Recover lost ad revenue: detect ad blockers and show an anti-adblock message. Free plan, no payment method. Works with WP Rocket and LiteSpeed Cache.
 
 == Description ==
 
@@ -16,13 +16,15 @@ Recover lost ad revenue by detecting ad blockers and showing customizable anti-a
 
 A growing share of your visitors browse with an ad blocker. They read your content, but your ads never load, so every one of those page views earns you nothing. **AntiAdBlockCore** detects ad blockers on your WordPress site and shows those visitors a customizable anti-adblock message asking them to allow ads. Visitors who whitelist your site start seeing ads again, and you get that revenue back.
 
+**Free plan, no payment method needed.** Works with any theme and with WP Rocket, LiteSpeed Cache and W3 Total Cache: the script is kept out of their JavaScript optimization and their page cache is purged for you when something changes.
+
 It is built for publishers, bloggers and media sites that live on advertising: news, recipes, tutorials, downloads, streaming, forums or any site monetized with Google AdSense, Google Ad Manager or another ad network.
 
 = Up and running in minutes, no code to paste =
 
 1. Install and activate the plugin.
 2. In *Settings > AntiAdBlock Core*, click **Click here to connect your AntiAdBlock Core account**. Sign in or create your free account (no payment method needed), check the security code and approve.
-3. The plugin verifies your domain and the detection script goes live on every page. That is it.
+3. The plugin verifies your domain and the detection script goes live on every page. With first-party delivery, the default, the script starts once your CNAME record is active.
 
 No snippets to copy, no theme files to edit. The plugin adds the script to every page whatever your theme, and a built-in installation check confirms it is really there.
 
@@ -31,19 +33,19 @@ No snippets to copy, no theme files to edit. The plugin adds the script to every
 * **Detects the ad blockers your visitors actually use:** browser extensions such as uBlock Origin, AdBlock, AdBlock Plus and AdGuard, browsers with built-in blocking such as Brave, and network-level blockers.
 * **Built to avoid false positives:** visitors without an ad blocker are left alone.
 * **Always up to date:** detection is maintained on the service side, so it keeps up when ad blockers change, without plugin updates.
-* **First-party delivery:** serve the script from a subdomain of your own site with a single DNS record, so delivery stays first-party and more reliable. The plugin walks you through the record step by step (including the Cloudflare grey-cloud setting) and switches over by itself when it is active. Prefer to keep it simple? Third-party delivery works too, and you can switch at any time.
+* **First-party delivery:** serve the script from a subdomain of your own site with a single CNAME record, so delivery stays first-party and more reliable. The plugin walks you through the record step by step (including the Cloudflare grey-cloud setting) and switches over by itself when it is active. Prefer to keep it simple? Third-party delivery works too, and you can switch at any time.
 
 = An anti-adblock message that converts =
 
 * A clear notice that explains why ads matter to your site. By default it works as an adblock wall: visitors allow ads on your site to keep reading, with step-by-step instructions for their ad blocker and a button that checks again right away.
-* Translated for your visitors.
-* Customize the message, colors, logo and look from your dashboard, and preview it without installing an ad blocker.
+* The built-in text is in English or Spanish, following the visitor's browser.
+* Customize the message, colors, logo and look from your dashboard, depending on your plan, and preview it without installing an ad blocker.
 * Show the message (recovery) or, on eligible plans, run in detection-only mode, and exclude any page or path, such as checkout or privacy pages.
 
 = Measure what you recover =
 
 * Ad blocker rate, detections and recoveries, per site.
-* Pages, countries, browsers and ad blocker types in the dashboard (detailed analytics on paid plans).
+* Pages, countries, browsers and ad blocker types in the dashboard (detailed analytics on the Max and Business plans).
 * A monthly summary right on the plugin's settings page.
 
 = Everything under control from WordPress =
@@ -57,14 +59,14 @@ No snippets to copy, no theme files to edit. The plugin adds the script to every
 = Works with your stack =
 
 * Any theme, including themes that do not call wp_head().
-* Caching and optimization plugins: WP Rocket, LiteSpeed Cache, Autoptimize, SiteGround Optimizer, Perfmatters, Flying Press and W3 Total Cache. The script is excluded from minification and JavaScript delay, and page caches are purged when something changes.
+* Caching and optimization plugins: WP Rocket, LiteSpeed Cache, Autoptimize, SiteGround Optimizer, Perfmatters, Flying Press and W3 Total Cache. The script is excluded from their JavaScript optimization (minification, deferral or delay). When something changes, the plugin purges the page cache of WP Rocket, LiteSpeed Cache, W3 Total Cache, WP Super Cache, SiteGround Optimizer and WP Engine.
 * Cloudflare, including Rocket Loader.
 * AMP pages and feeds are skipped automatically.
 * Multisite: each site connects on its own.
 
 = Plans =
 
-The free plan includes 10,000 detections per month, no payment method required. Paid plans add more detections and sites, full customization of the message and detailed analytics. Plans are managed in your AntiAdBlock Core dashboard, never inside WordPress: the plugin code is complete and the same for every plan.
+The free plan includes 5,000 detections per month (a detection is a page view where an ad blocker is detected; page views without one never count), no payment method required. Paid plans add more detections and sites; Max and Business also add full customization of the message and detailed analytics. Plans are managed in your AntiAdBlock Core dashboard, never inside WordPress: the plugin code is complete and the same for every plan.
 
 = Third-party service =
 
@@ -72,7 +74,7 @@ This plugin relies on the AntiAdBlock Core service (https://antiadblockcore.com)
 
 * **When you connect:** nothing is sent until you click the connect button. Then the plugin sends your site address and name, the WordPress, PHP and plugin versions, your admin language and whether the site is a multisite, a subfolder install or a non-production environment to https://antiadblockcore.com. It receives a token limited to this site, used to read the site's status, usage and plan and to verify your domain. No user accounts, emails or content of your site are ever sent.
 * **In the background:** while connected, the plugin reads that status once an hour so the script address, the verification state and your quota stay current. It stops when you disconnect.
-* **On your pages:** once the domain is verified, your pages load the detection script from antiadblockcore.com or, with first-party delivery, from a subdomain of your own domain that points to the same service (you create that DNS record yourself; nothing is changed for you). For each page view the script reports whether an ad blocker was detected and which kind, the page path, the browser type and the country derived from the visitor's IP address. The IP address is used in transit to derive the country and to protect the service; it is not stored in the statistics and is deleted from the service's server access logs after 14 days. To count recoveries correctly, the script keeps a small first-party entry on your own domain: in the browser's local or session storage and, when your site spans several subdomains, in a first-party cookie on your domain. It holds only a timestamp flag, contains no identifier, is not used for advertising, profiling or tracking across sites, and expires after 30 days. Describe it in your privacy or cookie policy and decide, under the rules that apply to you, whether your consent tool should cover it.
+* **On your pages:** once the domain is verified, your pages load the detection script from antiadblockcore.com or, with first-party delivery, from a subdomain of your own domain that points to the same service (you create that DNS record yourself; nothing is changed for you). For each page view the script reports whether an ad blocker was detected and which kind, the page path, the browser type and the country derived from the visitor's IP address. The IP address is used in transit to derive the country and to protect the service; it is not stored in the statistics and is deleted from the service's server access logs after 14 days. To count recoveries correctly, the script keeps a few small first-party entries on your own domain: in the browser's local or session storage and, when your site spans several subdomains, in a first-party cookie on your domain. They hold when an ad blocker was last seen and which kind, a few flags for the current visit (such as the page and whether the message was closed) and, for up to 24 hours, reports that could not be sent yet. They contain no identifier of the visitor, are not used for advertising, profiling or tracking across sites, and are ignored after 30 days; the cookie expires then. Describe them in your privacy or cookie policy and decide, under the rules that apply to you, whether your consent tool should cover them.
 * **Credit:** the message shown to visitors who have an ad blocker carries a small "powered by AntiAdBlock Core" link. It appears only inside that message, only for visitors with an ad blocker, and higher plans can switch it off.
 * Terms of service: https://antiadblockcore.com/terms
 * Privacy policy: https://antiadblockcore.com/privacy
@@ -93,7 +95,7 @@ If your WordPress lives in a subfolder of the domain (for example `example.com/b
 
 = Is it free? =
 
-Yes, there is a free plan with 10,000 detections per month and no payment method required. Paid plans add detections, sites, message customization and detailed analytics.
+Yes, there is a free plan for one site with 5,000 detections per month and no payment method required. A detection is a page view where an ad blocker is detected; page views without one never count. Paid plans add detections and sites; Max and Business also add full message customization and detailed analytics.
 
 = Do I need to paste any code? =
 
@@ -121,7 +123,7 @@ Use **Check pages** in the Ad block protection section. It opens your home page 
 
 = Does it work with my caching plugin? =
 
-Yes. The script is excluded from minification and delay in WP Rocket, LiteSpeed Cache, Autoptimize, SiteGround Optimizer, Perfmatters, Flying Press and W3 Total Cache, and page caches are purged when you connect or change settings. With another cache, purge it after changes.
+Yes. The script is excluded from the JavaScript optimization of WP Rocket, LiteSpeed Cache, Autoptimize, SiteGround Optimizer, Perfmatters, Flying Press and W3 Total Cache. When you connect or change settings, the plugin purges the page cache of WP Rocket, LiteSpeed Cache, W3 Total Cache, WP Super Cache, SiteGround Optimizer and WP Engine. With any other cache, such as Flying Press or a CDN, purge it yourself after changes.
 
 = What happens if my plan has no room for another site? =
 
@@ -133,11 +135,11 @@ Yes. Turn off the **Ad block protection** switch to stop the script on this Word
 
 = What data does the plugin send? =
 
-Only what is described under "Third-party service": your site address and name, software versions, admin language and basic install details when you connect, and afterwards the site status. The detection script does not read personal data from your pages; see "Third-party service" for what it reports and for the small entry it keeps in the visitor's browser.
+Only what is described under "Third-party service": your site address and name, software versions, admin language and basic install details when you connect, and afterwards the site status. The detection script does not read personal data from your pages; see "Third-party service" for what it reports and for the small entries it keeps in the visitor's browser, with no identifier and for 30 days at most.
 
 = Can I disconnect? =
 
-Yes, from the plugin settings or from your dashboard. The site and its statistics stay in your account; only this WordPress stops loading the script.
+Yes. Disconnect in the plugin settings and the script stops right away. If you disconnect this WordPress from your AntiAdBlock Core dashboard instead, it stops at the plugin's next hourly check, or when its settings page is opened. Either way the site and its statistics stay in your account, and a tag pasted into your theme by hand has to be removed there.
 
 == Screenshots ==
 
@@ -145,9 +147,13 @@ Yes, from the plugin settings or from your dashboard. The site and its statistic
 2. Connecting: the plugin opens your AntiAdBlock Core account in a new tab and waits for your approval, with the security code to check.
 3. The anti-adblock message a visitor with an ad blocker sees.
 4. Settings: delivery mode (first-party or third-party), insertion, excluded users and pages.
-5. First-party delivery: the setup steps and the single DNS record to create.
+5. First-party delivery: the setup steps and the single CNAME record to create.
 
 == Changelog ==
+
+= 1.1.4 =
+* Disconnecting this WordPress from your AntiAdBlock Core dashboard now stops the script and the verification tag on your pages at the plugin's next hourly check (or when its settings page is opened), until you reconnect, and purges the page caches it supports. A tag pasted into the theme by hand has to be removed there. Disconnecting a copy of the site, such as a staging site, or changing your password does not stop it.
+* Clearer wording on the connect screen (no payment method needed), in the suggested privacy policy text and in this readme.
 
 = 1.1.3 =
 * The monthly summary on the settings page now shows Recoveries, the same figure as your AntiAdBlock Core dashboard.
@@ -169,6 +175,9 @@ Yes, from the plugin settings or from your dashboard. The site and its statistic
 * The readme and the suggested privacy policy text describe the small first-party entry the script keeps in the visitor's browser.
 
 == Upgrade Notice ==
+
+= 1.1.4 =
+Disconnecting from your dashboard now stops the script on this WordPress until you reconnect.
 
 = 1.1.3 =
 The monthly summary shows Recoveries, the same figure as your dashboard.

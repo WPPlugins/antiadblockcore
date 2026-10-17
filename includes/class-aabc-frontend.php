@@ -74,7 +74,7 @@ class AABC_Frontend {
 		if ( ! apply_filters( 'antiadblock_core_buffer_fallback', true ) ) {
 			return;
 		}
-		$meta = ! empty( $site['verifyToken'] ) && empty( $site['verifiedAt'] ) ? (string) $site['verifyToken'] : '';
+		$meta = ! empty( $site['verifyToken'] ) && empty( $site['verifiedAt'] ) && ! $c->is_revoked() ? (string) $site['verifyToken'] : '';
 		$tag  = $this->should_inject() ? self::script_url() : '';
 		if ( '' === $meta && '' === $tag ) {
 			return;
@@ -221,8 +221,9 @@ class AABC_Frontend {
 
 	/** Ownership META, on every front page while a site is linked. */
 	public function print_meta() {
-		$site = AABC_Connector::instance()->site();
-		if ( ! $site || empty( $site['verifyToken'] ) ) {
+		$c    = AABC_Connector::instance();
+		$site = $c->site();
+		if ( ! $site || empty( $site['verifyToken'] ) || $c->is_revoked() ) {
 			return;
 		}
 		echo '<meta name="antiadblockcore-verification" content="' . esc_attr( $site['verifyToken'] ) . '">' . "\n";
@@ -363,7 +364,7 @@ class AABC_Frontend {
 	 */
 	public function should_inject() {
 		$c = AABC_Connector::instance();
-		if ( ! $c->site() || ! $c->is_verified() ) {
+		if ( ! $c->site() || ! $c->is_verified() || $c->is_revoked() ) {
 			return false;
 		}
 		// First-party chosen and its subdomain not active yet: nothing to serve,
