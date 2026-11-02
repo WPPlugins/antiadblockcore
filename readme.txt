@@ -4,7 +4,7 @@ Tags: anti adblock, adblock, ad blocker, adblock detector, ad recovery
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -161,6 +161,11 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 
 == Changelog ==
 
+= 1.2.1 =
+* Maximum detection: if every address on your domain fails for a visitor (for example, the service is down), that browser stops trying them for 10 minutes, so your server never gets extra load from it. The plugin also gives up sooner and waits longer before trying the service again.
+* Maximum detection: the visitor's address is read correctly when Cloudflare and a local proxy are both in front of WordPress.
+* Clearer messages when a firewall blocks the check, when Maximum detection was set up with a file from the dashboard, and when you go back to Default with the tag pasted by hand.
+
 = 1.2.0 =
 * New look: the settings page now has the same design as your AntiAdBlock Core dashboard, in four tabs (Home, Configuration, Account and usage, Statistics), with the monthly chart, cycle usage and your latest notifications.
 * New: Maximum detection. One click adds a second way in through your own domain, answered by the plugin, with nothing to upload. A check confirms from outside that it works.
@@ -196,6 +201,9 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 * The readme and the suggested privacy policy text describe the small first-party entry the script keeps in the visitor's browser.
 
 == Upgrade Notice ==
+
+= 1.2.1 =
+Maximum detection is lighter on your server when the service has a problem, and reads the visitor's address correctly behind Cloudflare plus a local proxy.
 
 = 1.2.0 =
 New settings design and Maximum detection, with nothing to upload. Third-party delivery is no longer offered to new sites.

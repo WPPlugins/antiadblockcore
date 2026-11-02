@@ -341,7 +341,9 @@ class AABC_Admin_Page {
 			case 'max_on':
 				return __( 'Maximum detection is on: when a visitor cannot reach your subdomain, the script loads through your own domain.', 'antiadblockcore' );
 			case 'max_off':
-				return __( 'Back to Default: the script loads from your subdomain.', 'antiadblockcore' );
+				return 'manual' === AABC_Connector::instance()->settings()['mode']
+					? __( 'Back to Default: the script loads from your subdomain. You paste the tag by hand: copy it again from "Not seeing the script?".', 'antiadblockcore' )
+					: __( 'Back to Default: the script loads from your subdomain.', 'antiadblockcore' );
 			case 'max_unsupported':
 				return __( 'Maximum detection cannot be turned on from here yet. Try again later or contact support.', 'antiadblockcore' );
 			case 'max_failed':
@@ -380,6 +382,8 @@ class AABC_Admin_Page {
 				return __( 'Today\'s addresses are not reaching WordPress. Check your redirects and the rules of your security plugin or firewall, then check again.', 'antiadblockcore' );
 			case 'busy':
 				return __( 'A check is already running for this site. Wait a minute and try again.', 'antiadblockcore' );
+			case 'firewall':
+				return __( 'A firewall answered the check instead of this plugin (Cloudflare, a WAF or a security plugin). Allow POST requests to your home page with ?aabc_max, then press the button again.', 'antiadblockcore' );
 			case 'old_file':
 				return __( 'The check was refused: a firewall or security plugin may block requests to your home page with ?aabc_max (allow them), or the key was renewed. Press the button again.', 'antiadblockcore' );
 			case 'wp_subdir':
@@ -1162,7 +1166,7 @@ class AABC_Admin_Page {
 		$wait_hint  = '<p class="aabc-hint">' . esc_html__( 'It takes up to a minute: we check from outside that it works.', 'antiadblockcore' ) . '</p>';
 
 		if ( $other ) {
-			echo '<p class="aabc-note">' . esc_html__( 'Maximum detection is on for this site with a file installed from the dashboard.', 'antiadblockcore' ) . '</p>';
+			echo '<p class="aabc-note">' . esc_html__( 'Maximum detection is set up for this site with a file from the dashboard, but the tag this plugin inserts does not use it. To have it here, with no file: go back to Default in the dashboard, then turn it on in this section.', 'antiadblockcore' ) . '</p>';
 			if ( ! empty( $links['settings'] ) ) {
 				echo self::lqbtn( __( 'Site settings', 'antiadblockcore' ), 'sliders', array( 'href' => $links['settings'], 'external' => true, 'tone' => 'steel' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- lqbtn() escapes.
 			}

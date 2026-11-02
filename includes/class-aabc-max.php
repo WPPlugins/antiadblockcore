@@ -238,6 +238,19 @@ final class AABC_Max {
 					break;
 				}
 			}
+			// Cloudflare in front and a local proxy behind it: the last public address is Cloudflare's edge, so the
+			// visitor is the one Cloudflare names (and its country).
+			$cfip = trim( self::srv( 'HTTP_CF_CONNECTING_IP' ) );
+			if ( '' !== $cfip && filter_var( $cfip, FILTER_VALIDATE_IP ) ) {
+				foreach ( self::CF_RANGES as $range ) {
+					if ( self::in_range( $ip, $range ) ) {
+						$ip = $cfip;
+						$c2 = self::srv( 'HTTP_CF_IPCOUNTRY' );
+						$cc = preg_match( '/^[A-Z0-9]{2}$/', $c2 ) ? $c2 : '';
+						break;
+					}
+				}
+			}
 		}
 		if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
 			$ip = '';
@@ -313,12 +326,12 @@ final class AABC_Max {
 			)
 		);
 		if ( is_wp_error( $res ) ) {
-			set_transient( self::TR_DOWN, 1, 30 );
+			set_transient( self::TR_DOWN, 1, 60 );
 			return null;
 		}
 		$status = (int) wp_remote_retrieve_response_code( $res );
 		if ( $status < 100 || $status >= 500 ) {
-			set_transient( self::TR_DOWN, 1, 30 );
+			set_transient( self::TR_DOWN, 1, 60 );
 			return null;
 		}
 		$keep = array( 'content-type', 'cache-control', 'vary', 'access-control-allow-origin', 'access-control-allow-methods', 'access-control-allow-headers', 'access-control-expose-headers', 'access-control-max-age', 'timing-allow-origin' );
@@ -412,7 +425,7 @@ final class AABC_Max {
 			}
 		}
 		list( $ip, $cc ) = self::visitor();
-		$r = self::upstream( $c, $method, $path, $query, $body, $ip, $cc, 4, true );
+		$r = self::upstream( $c, $method, $path, $query, $body, $ip, $cc, 3, true );
 		if ( null === $r || 429 === $r['status'] ) {
 			// The service does not answer: give up quickly, the page goes on as usual.
 			self::out( 503, '', array( 'Retry-After' => '30' ) );
@@ -538,7 +551,7 @@ final class AABC_Max {
 		};
 		$dom = strtolower( $c['domain'] );
 		$re  = str_replace( '.', '[.]', $dom );
-		return '(function(){'
+		return "(function(){try{if(+localStorage.getItem('_cfx')>Date.now())return}catch(e){}"
 			. 'function H(s){var x=2166136261;for(var i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619)>>>0}return x}'
 			. "function X(s){return('0000000'+H(s).toString(16)).slice(-8)}"
 			. "var k='" . $c['seed'] . "',d=Math.floor(Date.now()/864e5),p=('00000'+H(k+':p:'+d).toString(36)).slice(-6).split('');"
@@ -548,7 +561,8 @@ final class AABC_Max {
 			. ",b='https://'+(/^(www[.])?" . $re . "$/.test(location.host)?location.host:'" . $dom . "')+'/'+p.join('')+'/',"
 			. 'u=[b+' . $q( array( '', 'app.', 'main.', 'bundle.', 'chunk.', 'vendor.', 'runtime.', 'index.', 'polyfill.', 'client.' ) ) . "[j%10]+h+'.js?ver='+v,b+w[j%8]+'-'+h+'.min.js?ver='+v,"
 			. "b+h+'_'+c[j%6]+'.js?version='+v,b+w[(j>>>4)%8]+'.'+h+'.mjs?src=/cdn-cgi/'+v,b+h+'?ver='+v],i=0;"
-			. "function n(){if(i<u.length){var s=document.createElement('script');s.async=true;s.onerror=n;s.src=u[i++];document.head.appendChild(s)}}n()})()";
+			// Every address failed (the service down, or all of them blocked): this browser does not try them again for 10 minutes.
+			. "function n(){if(i<u.length){var s=document.createElement('script');s.async=true;s.onerror=n;s.src=u[i++];document.head.appendChild(s)}else{try{localStorage.setItem('_cfx',Date.now()+6e5)}catch(e){}}}n()})()";
 	}
 
 	/**
