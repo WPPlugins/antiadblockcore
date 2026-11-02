@@ -32,11 +32,12 @@ function aabc_uninstall_blog() {
 			)
 		);
 	}
-	foreach ( array( 'token', 'site', 'pending', 'settings', 'state', 'activated_at', 'notice_dismissed' ) as $key ) {
+	foreach ( array( 'token', 'site', 'pending', 'settings', 'state', 'activated_at', 'notice_dismissed', 'max' ) as $key ) {
 		delete_option( 'antiadblock_core_' . $key );
 	}
 	delete_transient( 'antiadblock_core_site_view' );
 	delete_transient( 'antiadblock_core_verify_wait' );
+	delete_transient( 'antiadblock_core_max_down' );
 	wp_clear_scheduled_hook( 'antiadblock_core_refresh' );
 }
 
@@ -50,3 +51,6 @@ if ( is_multisite() ) {
 } else {
 	aabc_uninstall_blog();
 }
+
+// Users live outside the blogs: the notification notice each one already opened.
+delete_metadata( 'user', 0, 'antiadblock_core_notice_seen', '', true );

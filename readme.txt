@@ -4,7 +4,7 @@ Tags: anti adblock, adblock, ad blocker, adblock detector, ad recovery
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.5
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -24,7 +24,8 @@ It is built for publishers, bloggers and media sites that live on advertising: n
 
 1. Install and activate the plugin.
 2. In *Settings > AntiAdBlock Core*, click **Click here to connect your AntiAdBlock Core account**. Sign in or create your free account (no payment method needed), check the security code and approve.
-3. The plugin verifies your domain and the detection script goes live on every page. With first-party delivery, the default, the script starts once your CNAME record is active.
+3. The plugin verifies your domain and the detection script goes live on every page once the CNAME record of your subdomain is active.
+4. Optional: turn on **Maximum detection** in *Configuration*, with one click and nothing to upload.
 
 No snippets to copy, no theme files to edit. The plugin adds the script to every page whatever your theme, and a built-in installation check confirms it is really there.
 
@@ -33,7 +34,8 @@ No snippets to copy, no theme files to edit. The plugin adds the script to every
 * **Detects the ad blockers your visitors actually use:** browser extensions such as uBlock Origin, AdBlock, AdBlock Plus and AdGuard, browsers with built-in blocking such as Brave, and network-level blockers.
 * **Built to avoid false positives:** visitors without an ad blocker are left alone.
 * **Always up to date:** detection is maintained on the service side, so it keeps up when ad blockers change, without plugin updates.
-* **First-party delivery:** serve the script from a subdomain of your own site with a single CNAME record, so delivery stays first-party and more reliable. The plugin walks you through the record step by step (including the Cloudflare grey-cloud setting) and switches over by itself when it is active. Prefer to keep it simple? Third-party delivery works too, and you can switch at any time.
+* **First-party delivery:** the script is served from a subdomain of your own site with a single CNAME record, so it stays first-party. The plugin walks you through the record step by step (on Cloudflare, keep the orange cloud on) and switches over by itself when it is active.
+* **Maximum detection:** one click adds a second way in through your own domain. When a visitor cannot reach your subdomain, the script loads through a short list of addresses on your domain that change every day, answered by the plugin itself. Nothing to upload and no file to edit; turn it off at any time.
 
 = An anti-adblock message that converts =
 
@@ -50,7 +52,9 @@ No snippets to copy, no theme files to edit. The plugin adds the script to every
 
 = Everything under control from WordPress =
 
-* **Overview:** site, account, delivery mode and status at a glance, with a Check button and a link to the step-by-step guide.
+* **Overview:** site, account, delivery and status at a glance, with a Check button and a link to the step-by-step guide.
+* **Protection level:** Default or Maximum detection, with a check that confirms from outside that it works and plain-language help when something on your server needs a change.
+* **Your account inside WordPress:** account name, plan, usage of the current cycle, a monthly chart and your latest notifications from AntiAdBlock Core.
 * **Protection switch:** turn ad block protection on or off on this WordPress.
 * **Installation check:** opens your home page and your latest posts and pages as an anonymous visitor and confirms the script is on each one, and off the pages you excluded.
 * **Logged-in users who can edit posts are skipped by default** (contributors, authors, editors and administrators), so your team never sees the message and their visits stay out of the stats.
@@ -74,7 +78,8 @@ This plugin relies on the AntiAdBlock Core service (https://antiadblockcore.com)
 
 * **When you connect:** nothing is sent until you click the connect button. Then the plugin sends your site address and name, the WordPress, PHP and plugin versions, your admin language and whether the site is a multisite, a subfolder install or a non-production environment to https://antiadblockcore.com. It receives a token limited to this site, used to read the site's status, usage and plan and to verify your domain. No user accounts, emails or content of your site are ever sent.
 * **In the background:** while connected, the plugin reads that status once an hour so the script address, the verification state and your quota stay current. It stops when you disconnect.
-* **On your pages:** once the domain is verified, your pages load the detection script from antiadblockcore.com or, with first-party delivery, from a subdomain of your own domain that points to the same service (you create that DNS record yourself; nothing is changed for you). For each page view the script reports whether an ad blocker was detected and which kind, the page path, the browser type and the country derived from the visitor's IP address. The IP address is used in transit to derive the country and to protect the service; it is not stored in the statistics and is deleted from the service's server access logs after 14 days. To count recoveries correctly, the script keeps a few small first-party entries on your own domain: in the browser's local or session storage and, when your site spans several subdomains, in a first-party cookie on your domain. They hold when an ad blocker was last seen and which kind, a few flags for the current visit (such as the page and whether the message was closed) and, for up to 24 hours, reports that could not be sent yet. They contain no identifier of the visitor, are not used for advertising, profiling or tracking across sites, and are ignored after 30 days; the cookie expires then. Describe them in your privacy or cookie policy and decide, under the rules that apply to you, whether your consent tool should cover them.
+* **On your pages:** once the domain is verified, your pages load the detection script from a subdomain of your own domain that points to the service (you create that DNS record yourself; nothing is changed for you). Sites that connected before 1.2.0 with the older third-party delivery keep loading it from antiadblockcore.com until they switch.
+* **Maximum detection (only if you turn it on):** the plugin receives a key for this site from the service and answers a short list of daily addresses on your domain. For a visitor who cannot reach your subdomain, it forwards that request (the script, and the same reports the script sends) to the service through your subdomain, signed with the key, together with the visitor's IP address and country (from Cloudflare when your site is behind it) and the same request headers a browser sends to the subdomain (user agent, language, accepted content types, origin, the page address without its query string, and the script's own signed report headers), so the service can protect itself and count the visit as it would through the subdomain. It does not pass on cookies and does not set any. The service can also send this WordPress signed requests to check that it works. Turning it off, disconnecting or uninstalling removes the key. For each page view the script reports whether an ad blocker was detected and which kind, the page path, the browser type and the country derived from the visitor's IP address. The IP address is used in transit to derive the country and to protect the service; it is not stored in the statistics and is deleted from the service's server access logs after 14 days. To count recoveries correctly, the script keeps a few small first-party entries on your own domain: in the browser's local or session storage and, when your site spans several subdomains, in a first-party cookie on your domain. They hold when an ad blocker was last seen and which kind, a few flags for the current visit (such as the page and whether the message was closed) and, for up to 24 hours, reports that could not be sent yet. They contain no identifier of the visitor, are not used for advertising, profiling or tracking across sites, and are ignored after 30 days; the cookie expires then. Describe them in your privacy or cookie policy and decide, under the rules that apply to you, whether your consent tool should cover them.
 * **Credit:** the message shown to visitors who have an ad blocker carries a small "powered by AntiAdBlock Core" link. It appears only inside that message, only for visitors with an ad blocker, and higher plans can switch it off.
 * Terms of service: https://antiadblockcore.com/terms
 * Privacy policy: https://antiadblockcore.com/privacy
@@ -86,8 +91,9 @@ The detection script is loaded from the service and is not bundled in this plugi
 1. Install the plugin from the Plugins screen (search for AntiAdBlockCore) or upload it to `/wp-content/plugins/antiadblockcore`.
 2. Activate it.
 3. Go to *Settings > AntiAdBlock Core* and click **Click here to connect your AntiAdBlock Core account**. AntiAdBlock Core opens in a new tab.
-4. Sign in or create your free account, check that the security code matches and click **Connect**. Choose first-party (recommended) or third-party delivery.
-5. Back in WordPress, the plugin verifies your domain and the script goes live. With first-party delivery, create the DNS record shown in the setup steps; the plugin switches over by itself once it is active.
+4. Sign in or create your free account, check that the security code matches and click **Connect**.
+5. Back in WordPress, create the DNS record shown in the setup steps; the plugin verifies your domain and the script goes live once the record is active.
+6. Optional: in *Configuration > Protection level*, turn on **Maximum detection**.
 
 If your WordPress lives in a subfolder of the domain (for example `example.com/blog`), the settings page shows a one-time manual verification step. First-party delivery covers that case too: the DNS record verifies the domain without touching any file.
 
@@ -96,6 +102,10 @@ If your WordPress lives in a subfolder of the domain (for example `example.com/b
 = Is it free? =
 
 Yes, there is a free plan for one site with 5,000 detections per month and no payment method required. A detection is a page view where an ad blocker is detected; page views without one never count. Paid plans add detections and sites; Max and Business also add full message customization and detailed analytics.
+
+= What is Maximum detection? =
+
+An optional second way in for the detection script, through your own domain. With it on, a visitor who cannot reach your subdomain still gets the script, through a few addresses on your domain that change every day and that the plugin answers. Turn it on in *Configuration > Protection level*: it takes up to a minute while the service checks from outside that it works. If your server serves .js addresses itself (some Nginx setups), the plugin shows the block to add. If a firewall or security plugin (Wordfence, ModSecurity, Cloudflare WAF) blocks the check, allow POST requests to your home page with `?aabc_max`. A page cache or CDN set to cache everything regardless of headers must not cache those daily addresses; they answer with `Cache-Control: no-store`.
 
 = Do I need to paste any code? =
 
@@ -111,11 +121,11 @@ Logged-in users who can edit posts (contributors, authors, editors and administr
 
 = What is first-party delivery, and do I have to use it? =
 
-It serves the script from a subdomain of your own site instead of antiadblockcore.com, which keeps it first-party for ad blockers and keeps detection at its strongest. It takes one DNS record, shown with copy buttons and step-by-step status. It is optional: third-party delivery works out of the box and you can switch at any time from the plugin. If the record is not created in time, the reserved subdomain is released and the plugin offers to reserve it again.
+It serves the script from a subdomain of your own site, which keeps it first-party for ad blockers. It takes one DNS record, shown with copy buttons and step-by-step status. It is how every new site works since 1.2.0; sites still on the older third-party delivery see a button to switch. If the record is not created in time, the reserved subdomain is released and the plugin offers to reserve it again.
 
 = I created the DNS record. What now? =
 
-Nothing else. Press **Check** to verify it right away, or leave it: the plugin checks every hour and switches over by itself. On Cloudflare, set the record to "DNS only" (grey cloud).
+Nothing else. Press **Check** to verify it right away, or leave it: the plugin checks every hour and switches over by itself. On Cloudflare, leave the orange cloud on (Proxied).
 
 = How do I know the script is on my pages? =
 
@@ -146,10 +156,16 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 1. Settings page after connecting: overview (site, account, delivery, status), protection switch and installation check.
 2. Connecting: the plugin opens your AntiAdBlock Core account in a new tab and waits for your approval, with the security code to check.
 3. The anti-adblock message a visitor with an ad blocker sees.
-4. Settings: delivery mode (first-party or third-party), insertion, excluded users and pages.
+4. Configuration: delivery, protection level (Default or Maximum detection), insertion, excluded users and pages.
 5. First-party delivery: the setup steps and the single CNAME record to create.
 
 == Changelog ==
+
+= 1.2.0 =
+* New look: the settings page now has the same design as your AntiAdBlock Core dashboard, in four tabs (Home, Configuration, Account and usage, Statistics), with the monthly chart, cycle usage and your latest notifications.
+* New: Maximum detection. One click adds a second way in through your own domain, answered by the plugin, with nothing to upload. A check confirms from outside that it works.
+* First-party delivery is now the only option for new connections; sites still on third-party delivery can switch with one button. The DNS step now tells Cloudflare users to keep the orange cloud on.
+* The plugin bundles the Inter, Space Grotesk and JetBrains Mono fonts (SIL Open Font License) for its settings page.
 
 = 1.1.5 =
 * Settings page: the caching note now separates the plugins that keep the script out of their JavaScript optimization from the page caches the plugin purges for you. Purge any other cache, such as Flying Press or a CDN, yourself after changes.
@@ -180,6 +196,9 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 * The readme and the suggested privacy policy text describe the small first-party entry the script keeps in the visitor's browser.
 
 == Upgrade Notice ==
+
+= 1.2.0 =
+New settings design and Maximum detection, with nothing to upload. Third-party delivery is no longer offered to new sites.
 
 = 1.1.5 =
 Clearer wording on caching plugins and on who is skipped by default. No change in how the script loads.

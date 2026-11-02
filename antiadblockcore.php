@@ -3,7 +3,7 @@
  * Plugin Name:       AntiAdBlockCore – AdBlock Recovery
  * Plugin URI:        https://antiadblockcore.com/wordpress-plugin
  * Description:       Recover lost ad revenue by detecting ad blockers and showing customizable anti-adblock messages on your WordPress site.
- * Version:           1.1.5
+ * Version:           1.2.0
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * Author:            AntiAdBlock Core
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'AABC_VERSION', '1.1.5' );
+define( 'AABC_VERSION', '1.2.0' );
 define( 'AABC_PLUGIN_FILE', __FILE__ );
 define( 'AABC_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'AABC_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -36,6 +36,14 @@ require_once AABC_PLUGIN_DIR . 'includes/class-aabc-connector.php';
 require_once AABC_PLUGIN_DIR . 'includes/class-aabc-frontend.php';
 require_once AABC_PLUGIN_DIR . 'includes/class-aabc-admin-page.php';
 require_once AABC_PLUGIN_DIR . 'includes/class-aabc-privacy.php';
+require_once AABC_PLUGIN_DIR . 'includes/class-aabc-max.php';
+
+/*
+ * Maximum detection (only when the administrator turned it on): today's addresses of the detection script under this
+ * domain, and the service's signed orders, are answered here, before the theme loads. Every other request goes on as
+ * usual after one regular expression.
+ */
+add_action( 'plugins_loaded', array( 'AABC_Max', 'maybe_handle' ), -10000 );
 
 /**
  * Bootstrap.

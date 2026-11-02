@@ -271,9 +271,8 @@ class AABC_Frontend {
 	 * classic tag. Empty while there is nothing that would work yet.
 	 *
 	 * Not printed as markup anywhere: shown escaped in the settings page, for
-	 * copy-paste. Built by WordPress with wp_get_script_tag(); the first-party
-	 * fallback reads its URL from a data attribute, so the snippet carries no
-	 * quoted JavaScript.
+	 * copy-paste. Built by WordPress with wp_get_script_tag(). With Maximum
+	 * detection on, its fallback is the daily-address loader (AABC_Max::loader()).
 	 */
 	public static function manual_tag() {
 		$c    = AABC_Connector::instance();
@@ -283,14 +282,25 @@ class AABC_Frontend {
 		}
 		$d         = AABC_Connector::delivery_of( $site );
 		$canonical = AABC_Api_Client::base() . '/s/' . rawurlencode( $site['id'] ) . '.js';
-		if ( $d['fp_pending'] ) {
+		// First-party not active yet: nothing to paste, unless the third-party tag keeps serving meanwhile (then that one,
+		// or a site in Manual during the switch would be left with no script at all).
+		if ( $d['fp_pending'] && ! $d['keep_third'] ) {
 			return '';
 		}
-		$url = self::script_url();
+		$url = $d['fp_pending'] ? $canonical : self::script_url();
 		if ( '' === $url ) {
 			return '';
 		}
-		if ( $d['fp_active'] && $url !== $canonical ) {
+		$max = self::max_onerror();
+		if ( $d['fp_active'] && $url !== $canonical && '' !== $max ) {
+			// Maximum detection: the fallback goes through this domain's daily addresses, not the service's domain.
+			$attrs = array(
+				'async'       => true,
+				'src'         => $url,
+				'crossorigin' => 'anonymous',
+				'onerror'     => $max,
+			);
+		} elseif ( $d['fp_active'] && $url !== $canonical ) {
 			$attrs = array(
 				'async'         => true,
 				'src'           => $url,
@@ -350,13 +360,29 @@ class AABC_Frontend {
 		wp_enqueue_script( self::HANDLE, $url, array(), null, array( 'strategy' => 'async', 'in_footer' => false ) ); // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.MissingVersion
 	}
 
-	/** crossorigin + Cloudflare Rocket Loader opt-out on our tag only. */
+	/** crossorigin + Cloudflare Rocket Loader opt-out on our tag only; with Maximum detection, its fallback. */
 	public function script_attributes( $attributes ) {
 		if ( isset( $attributes['id'] ) && self::HANDLE . '-js' === $attributes['id'] ) {
 			$attributes['crossorigin']  = 'anonymous';
 			$attributes['data-cfasync'] = 'false';
+			$onerror                    = self::max_onerror();
+			if ( '' !== $onerror ) {
+				$attributes['onerror'] = $onerror;
+			}
 		}
 		return $attributes;
+	}
+
+	/**
+	 * Maximum detection on (the service says so and this WordPress has its configuration): the tag's fallback through
+	 * today's addresses under this domain, built locally (AABC_Max::loader()). Empty otherwise.
+	 */
+	public static function max_onerror() {
+		$site = AABC_Connector::instance()->site();
+		if ( ! $site || empty( $site['maxOn'] ) ) {
+			return '';
+		}
+		return AABC_Max::loader();
 	}
 
 	/**

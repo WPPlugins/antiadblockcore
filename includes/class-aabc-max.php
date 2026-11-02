@@ -1,0 +1,561 @@
+<?php
+/**
+ * Maximum detection (1.2.0): a second way in for the detection script, through this site's own domain.
+ *
+ * The script normally loads from the site's own subdomain. When a visitor cannot reach that subdomain, the tag tries
+ * a short list of addresses under this domain that change every day ("/<6 characters>/<name>"). This class answers
+ * those addresses, and only those: it forwards them to the AntiAdBlock Core delivery server through the subdomain
+ * (https://<subdomain>/m), signs every forward with this site's key (HMAC-SHA256), and returns the answer. It sets no
+ * cookies and forwards none; bodies are capped at 16 KB; if the service does not answer, it gives up quickly and the
+ * page loads as usual.
+ *
+ * It also answers signed orders from the service ("?aabc_max=ping|install|remove", POST), used by the "Check" button
+ * to confirm that the addresses reach WordPress and that this server can reach the service.
+ *
+ * Nothing runs until the administrator turns on Maximum detection in the plugin settings: the configuration (site id,
+ * key, public seed of the daily addresses and the forwarding origin) comes from the service at that moment and is
+ * removed when it is turned off or the site is disconnected.
+ *
+ * @package AntiAdBlockCore
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+final class AABC_Max {
+
+	const OPT          = 'antiadblock_core_max';
+	const VERSION      = 'wp1';
+	const MAX_BODY     = 16384;
+	const DAY_MS       = 86400000;
+	const TR_DOWN      = 'antiadblock_core_max_down';
+	const PATH_RE      = '#^/([a-z0-9]{6})/([A-Za-z0-9._~-]{1,160}(?:/[A-Za-z0-9._~/-]{0,200})?)$#D';
+	/** The shape of the daily addresses (the same rule as the .htaccess of the stand-alone file). */
+	const ROUTE_RE     = '^[a-z0-9][0-9][a-z0-9]{2}[0-9][a-z0-9]/(?:[A-Za-z0-9._-]*[0-9a-f]{16}[A-Za-z0-9._-]*|[0-9a-f]{8}(?:/.*)?)$';
+	const CF_RANGES    = array(
+		'173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',
+		'190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
+		'104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22', '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32',
+		'2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32',
+	);
+
+	/** Command nonce echoed in responses. */
+	private static $cmd_n = '';
+
+	/**
+	 * A request header or server value, unslashed. Callers validate it against strict patterns or pass it on as an
+	 * opaque header value (CR/LF removed).
+	 *
+	 * @param string $k $_SERVER key.
+	 * @return string
+	 */
+	private static function srv( $k ) {
+		return isset( $_SERVER[ $k ] ) ? (string) wp_unslash( $_SERVER[ $k ] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- see the doc comment.
+	}
+
+	/**
+	 * The stored configuration, validated; null when Maximum detection is not set up on this WordPress.
+	 *
+	 * @return array|null {site, key, keyId, seed, origin, domain}
+	 */
+	public static function config() {
+		$c = get_option( self::OPT );
+		if ( ! is_array( $c ) ) {
+			return null;
+		}
+		foreach ( array( 'site', 'key', 'keyId', 'seed', 'origin', 'domain' ) as $k ) {
+			if ( empty( $c[ $k ] ) || ! is_string( $c[ $k ] ) ) {
+				return null;
+			}
+		}
+		if ( ! preg_match( '/^[a-z0-9]{20,40}$/i', $c['site'] ) || ! preg_match( '/^[0-9a-f]{64}$/', $c['key'] ) || ! preg_match( '/^[0-9a-f]{12}$/', $c['seed'] ) ) {
+			return null;
+		}
+		if ( ! preg_match( '#^https://[a-z0-9.-]+/m$#', $c['origin'] ) || ! preg_match( '/^[a-z0-9.-]{3,190}$/', $c['domain'] ) ) {
+			return null;
+		}
+		// The forwarding origin is always the site's own subdomain.
+		$host = (string) wp_parse_url( $c['origin'], PHP_URL_HOST );
+		if ( substr( $host, - ( strlen( $c['domain'] ) + 1 ) ) !== '.' . $c['domain'] ) {
+			return null;
+		}
+		$bench = defined( 'AABC_MAX_TEST_ORIGIN' ) && is_string( AABC_MAX_TEST_ORIGIN ) && '' !== AABC_MAX_TEST_ORIGIN && 'production' !== wp_get_environment_type();
+		// The domain is this WordPress's own (with or without www), never another one the service could name.
+		if ( ! $bench ) {
+			$home = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+			if ( preg_replace( '/^www\./', '', $home ) !== preg_replace( '/^www\./', '', $c['domain'] ) ) {
+				return null;
+			}
+		}
+		// Development benches only (wp-config.php, like AABC_API_BASE, and never in production): a local relay.
+		if ( $bench ) {
+			$c['origin'] = AABC_MAX_TEST_ORIGIN;
+		}
+		return $c;
+	}
+
+	/**
+	 * Save the configuration sent by the service (POST /site/max "enable"). Returns false when it does not validate.
+	 *
+	 * @param mixed $c Raw configuration.
+	 * @return bool
+	 */
+	public static function save_config( $c ) {
+		if ( ! is_array( $c ) ) {
+			return false;
+		}
+		$clean = array();
+		foreach ( array( 'site', 'key', 'keyId', 'seed', 'origin', 'domain' ) as $k ) {
+			$clean[ $k ] = isset( $c[ $k ] ) && is_string( $c[ $k ] ) ? strtolower( trim( $c[ $k ] ) ) : '';
+		}
+		$clean['site'] = isset( $c['site'] ) && is_string( $c['site'] ) ? trim( $c['site'] ) : '';
+		// Autoloaded on purpose: the early check below reads it on requests that may be ours.
+		update_option( self::OPT, $clean, true );
+		if ( null === self::config() ) {
+			delete_option( self::OPT );
+			return false;
+		}
+		return true;
+	}
+
+	public static function forget() {
+		delete_option( self::OPT );
+		delete_transient( self::TR_DOWN );
+	}
+
+	/**
+	 * Early hook, when the plugin file loads: an order from the service or one of today's addresses is answered here,
+	 * before the theme and the rest of WordPress (and exits). Any other request is left alone, at the cost of one
+	 * regular expression.
+	 */
+	public static function maybe_handle() {
+		if ( ! isset( $_SERVER['REQUEST_URI'] ) ) {
+			return;
+		}
+		$uri = (string) wp_unslash( $_SERVER['REQUEST_URI'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared against strict patterns only.
+		$cmd = isset( $_GET['aabc_max'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- signed with the site key, verified below.
+		$qp  = strpos( $uri, '?' );
+		$path = false === $qp ? $uri : substr( $uri, 0, $qp );
+		if ( ! $cmd && ! preg_match( '#^/[a-z0-9]{6}/#', $path ) ) {
+			return;
+		}
+		$c = self::config();
+		if ( null === $c ) {
+			return;
+		}
+		if ( $cmd ) {
+			self::command( $c );
+			return;
+		}
+		self::proxy( $c, $uri, $path );
+	}
+
+	// ── Daily addresses (identical to the tag) ───────────────────────────────
+
+	private static function fnv( $s ) {
+		$x = 0x811c9dc5;
+		$n = strlen( $s );
+		for ( $i = 0; $i < $n; $i++ ) {
+			$x ^= ord( $s[ $i ] );
+			$x  = ( $x * 0x01000193 ) & 0xFFFFFFFF;
+		}
+		return $x;
+	}
+
+	private static function prefix( $seed, $day ) {
+		$p    = substr( str_pad( base_convert( (string) self::fnv( $seed . ':p:' . $day ), 10, 36 ), 6, '0', STR_PAD_LEFT ), -6 );
+		$p[1] = (string) ( self::fnv( $seed . ':q:' . $day ) % 10 );
+		$p[4] = (string) ( self::fnv( $seed . ':r:' . $day ) % 10 );
+		return $p;
+	}
+
+	private static function h16( $seed, $day ) {
+		return sprintf( '%08x%08x', self::fnv( $seed . ':a:' . $day ), self::fnv( $seed . ':b:' . $day ) );
+	}
+
+	private static function today() {
+		return (int) floor( microtime( true ) * 1000 / self::DAY_MS );
+	}
+
+	private static function prefixes( $seed ) {
+		$d = self::today();
+		return array( self::prefix( $seed, $d - 1 ), self::prefix( $seed, $d ), self::prefix( $seed, $d + 1 ) );
+	}
+
+	// ── Visitor, signature, forwarding ───────────────────────────────────────
+
+	private static function in_range( $ip, $cidr ) {
+		list( $net, $bits ) = explode( '/', $cidr );
+		$a = @inet_pton( $ip ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- invalid input is expected and handled.
+		$b = @inet_pton( $net ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( false === $a || false === $b || strlen( $a ) !== strlen( $b ) ) {
+			return false;
+		}
+		$bits  = (int) $bits;
+		$bytes = intdiv( $bits, 8 );
+		if ( substr( $a, 0, $bytes ) !== substr( $b, 0, $bytes ) ) {
+			return false;
+		}
+		$rest = $bits % 8;
+		if ( 0 === $rest ) {
+			return true;
+		}
+		$mask = chr( ( 0xff << ( 8 - $rest ) ) & 0xff );
+		return ( $a[ $bytes ] & $mask ) === ( $b[ $bytes ] & $mask );
+	}
+
+	/**
+	 * Visitor IP and country: from Cloudflare only when the request comes from Cloudflare; behind a local proxy
+	 * (private REMOTE_ADDR), the last public address of X-Forwarded-For. Otherwise REMOTE_ADDR.
+	 *
+	 * @return array{0:string,1:string}
+	 */
+	private static function visitor() {
+		$remote = self::srv( 'REMOTE_ADDR' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated with filter_var.
+		$cf     = false;
+		foreach ( self::CF_RANGES as $range ) {
+			if ( '' !== $remote && self::in_range( $remote, $range ) ) {
+				$cf = true;
+				break;
+			}
+		}
+		$ip = $remote;
+		$cc = '';
+		if ( $cf ) {
+			$h = trim( self::srv( 'HTTP_CF_CONNECTING_IP' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			if ( '' !== $h && filter_var( $h, FILTER_VALIDATE_IP ) ) {
+				$ip = $h;
+			}
+			$c2 = self::srv( 'HTTP_CF_IPCOUNTRY' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			if ( preg_match( '/^[A-Z0-9]{2}$/', $c2 ) ) {
+				$cc = $c2;
+			}
+		}
+		if ( ! $cf && '' !== $remote && filter_var( $remote, FILTER_VALIDATE_IP ) && ! filter_var( $remote, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) && ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
+			$parts = array_reverse( array_map( 'trim', explode( ',', self::srv( 'HTTP_X_FORWARDED_FOR' ) ) ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			foreach ( $parts as $p ) {
+				if ( filter_var( $p, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+					$ip = $p;
+					break;
+				}
+			}
+		}
+		if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			$ip = '';
+		}
+		return array( $ip, $cc );
+	}
+
+	private static function nonce() {
+		return bin2hex( random_bytes( 12 ) );
+	}
+
+	/**
+	 * Signed request to the delivery server. Returns {status, headers, body} or null (unreachable, or 5xx).
+	 *
+	 * @param array  $c       Configuration.
+	 * @param string $method  GET|HEAD|POST.
+	 * @param string $path    "/<prefix>/<...>".
+	 * @param string $query   Raw query string.
+	 * @param string $body    Raw body.
+	 * @param string $ip      Visitor IP.
+	 * @param string $cc      Visitor country.
+	 * @param float  $timeout Seconds.
+	 * @param bool   $pass    Pass the visitor's headers along.
+	 */
+	private static function upstream( array $c, $method, $path, $query, $body, $ip, $cc, $timeout, $pass ) {
+		// The breaker spares visitors' requests; the service's check ($pass false) always measures for real.
+		if ( $pass && get_transient( self::TR_DOWN ) ) {
+			return null;
+		}
+		$ts      = (string) time();
+		$nonce   = self::nonce();
+		$msg     = implode( '|', array( 'v1', $c['site'], $ts, $nonce, $ip, $cc, $method, $path, $query, hash( 'sha256', $body ) ) );
+		$headers = array(
+			'X-Aabc-Max-Site'  => $c['site'],
+			'X-Aabc-Max-Ts'    => $ts,
+			'X-Aabc-Max-Nonce' => $nonce,
+			'X-Aabc-Max-Ip'    => $ip,
+			'X-Aabc-Max-Cc'    => $cc,
+			'X-Aabc-Max-V'     => self::VERSION,
+			'X-Aabc-Max-Sig'   => hash_hmac( 'sha256', $msg, $c['key'] ),
+		);
+		if ( $pass ) {
+			$map = array(
+				'User-Agent'      => 'HTTP_USER_AGENT',
+				'Accept'          => 'HTTP_ACCEPT',
+				'Accept-Language' => 'HTTP_ACCEPT_LANGUAGE',
+				'Content-Type'    => 'CONTENT_TYPE',
+				'Origin'          => 'HTTP_ORIGIN',
+				'X-Aabc-Sig'      => 'HTTP_X_AABC_SIG',
+				'X-Aabc-Ts'       => 'HTTP_X_AABC_TS',
+				'X-Aabc-Sid'      => 'HTTP_X_AABC_SID',
+			);
+			foreach ( $map as $name => $k ) {
+				if ( '' !== self::srv( $k ) ) {
+					$headers[ $name ] = str_replace( array( "\r", "\n" ), '', substr( self::srv( $k ), 0, 1024 ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- passed through as a header value, CR/LF removed.
+				}
+			}
+			if ( ! empty( $_SERVER['HTTP_REFERER'] ) ) {
+				$headers['Referer'] = str_replace( array( "\r", "\n" ), '', substr( (string) preg_replace( '/[?#].*$/s', '', self::srv( 'HTTP_REFERER' ) ), 0, 1024 ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			}
+		}
+		$res = wp_remote_request(
+			$c['origin'] . $path . ( '' !== $query ? '?' . $query : '' ),
+			array(
+				'method'      => $method,
+				'headers'     => $headers,
+				'body'        => 'POST' === $method ? $body : null,
+				'timeout'     => $timeout,
+				'redirection' => 0,
+				'sslverify'   => true,
+				'decompress'  => true,
+				'user-agent'  => isset( $headers['User-Agent'] ) ? $headers['User-Agent'] : 'AntiAdBlockCore-WordPress/' . AABC_VERSION,
+			)
+		);
+		if ( is_wp_error( $res ) ) {
+			set_transient( self::TR_DOWN, 1, 30 );
+			return null;
+		}
+		$status = (int) wp_remote_retrieve_response_code( $res );
+		if ( $status < 100 || $status >= 500 ) {
+			set_transient( self::TR_DOWN, 1, 30 );
+			return null;
+		}
+		$keep = array( 'content-type', 'cache-control', 'vary', 'access-control-allow-origin', 'access-control-allow-methods', 'access-control-allow-headers', 'access-control-expose-headers', 'access-control-max-age', 'timing-allow-origin' );
+		$out  = array();
+		foreach ( $keep as $k ) {
+			$v = wp_remote_retrieve_header( $res, $k );
+			if ( is_array( $v ) ) {
+				$v = implode( ', ', $v );
+			}
+			if ( '' !== (string) $v ) {
+				$out[ $k ] = str_replace( array( "\r", "\n" ), '', (string) $v );
+			}
+		}
+		return array( 'status' => $status, 'headers' => $out, 'body' => (string) wp_remote_retrieve_body( $res ) );
+	}
+
+	/**
+	 * Send a response and stop. No cookies, nothing cached.
+	 *
+	 * @param int    $status  HTTP status.
+	 * @param string $body    Body.
+	 * @param array  $headers Extra headers (name => value).
+	 */
+	private static function out( $status, $body, array $headers ) {
+		if ( function_exists( 'header_remove' ) ) {
+			header_remove( 'Set-Cookie' );
+			header_remove( 'X-Powered-By' );
+		}
+		status_header( $status );
+		header( 'Cache-Control: no-store, private' );
+		header( 'CDN-Cache-Control: no-store' );
+		header( 'Surrogate-Control: no-store' );
+		header( 'X-LiteSpeed-Cache-Control: no-cache' );
+		header( 'X-Content-Type-Options: nosniff' );
+		foreach ( $headers as $name => $value ) {
+			header( $name . ': ' . $value );
+		}
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- the page-cache convention.
+		}
+		echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the service's script/JSON, passed through as-is with its own content type.
+		exit;
+	}
+
+	/**
+	 * One of today's addresses: forward it, signed. Not ours (another prefix, or a page of the site with the same
+	 * shape): left to WordPress.
+	 */
+	private static function proxy( array $c, $uri, $path ) {
+		if ( ! preg_match( self::PATH_RE, $path, $m ) || ! in_array( $m[1], self::prefixes( $c['seed'] ), true ) || false !== strpos( $path, '..' ) ) {
+			return;
+		}
+		// Only the shapes the service serves (a name with this day's 16 hex, or an 8-hex alias): nothing else is forwarded.
+		if ( ! preg_match( '#^/' . substr( self::ROUTE_RE, 1 ) . '#D', $path ) ) {
+			return;
+		}
+		// Installation self-test (the plugin's own check, and the service's from outside).
+		$self = self::srv( 'HTTP_X_AABC_SELF' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- matched against a strict pattern.
+		if ( preg_match( '/^[0-9a-f]{16}$/', $self ) && preg_match( '/\.selftest(\.js)?$/', $path ) ) {
+			self::out( 200, 'aabc-self-ok:' . $self, array( 'Content-Type' => 'text/plain' ) );
+		}
+		$method = ( '' !== self::srv( 'REQUEST_METHOD' ) ? strtoupper( self::srv( 'REQUEST_METHOD' ) ) : 'GET' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		if ( 'OPTIONS' === $method ) {
+			self::out(
+				204,
+				'',
+				array(
+					'Access-Control-Allow-Origin'  => '*',
+					'Access-Control-Allow-Methods' => 'GET, POST, OPTIONS',
+					'Access-Control-Allow-Headers' => 'content-type, x-aabc-sig, x-aabc-ts, x-aabc-sid',
+					'Access-Control-Max-Age'       => '86400',
+				)
+			);
+		}
+		if ( ! in_array( $method, array( 'GET', 'HEAD', 'POST' ), true ) ) {
+			self::out( 405, '', array( 'Allow' => 'GET, HEAD, POST, OPTIONS' ) );
+		}
+		$qp    = strpos( $uri, '?' );
+		$query = false === $qp ? '' : substr( $uri, $qp + 1 );
+		if ( strlen( $query ) > 2048 || preg_match( '/[\x00-\x20\x7f]/', $query ) ) {
+			self::out( 404, '', array() );
+		}
+		$body = '';
+		if ( 'POST' === $method ) {
+			if ( isset( $_SERVER['CONTENT_LENGTH'] ) && (int) $_SERVER['CONTENT_LENGTH'] > self::MAX_BODY ) {
+				self::out( 413, '', array() );
+			}
+			$body = (string) file_get_contents( 'php://input', false, null, 0, self::MAX_BODY + 1 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- the raw request body, capped.
+			if ( strlen( $body ) > self::MAX_BODY ) {
+				self::out( 413, '', array() );
+			}
+		}
+		list( $ip, $cc ) = self::visitor();
+		$r = self::upstream( $c, $method, $path, $query, $body, $ip, $cc, 4, true );
+		if ( null === $r || 429 === $r['status'] ) {
+			// The service does not answer: give up quickly, the page goes on as usual.
+			self::out( 503, '', array( 'Retry-After' => '30' ) );
+		}
+		$headers = array();
+		foreach ( $r['headers'] as $k => $v ) {
+			$headers[ $k ] = $v;
+		}
+		$empty = 'HEAD' === $method || 204 === $r['status'] || 304 === $r['status'];
+		self::out( $r['status'], $empty ? '' : $r['body'], $headers );
+	}
+
+	// ── Signed orders from the service ───────────────────────────────────────
+
+	private static function server_kind() {
+		$s = strtolower( self::srv( 'SERVER_SOFTWARE' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		if ( false !== strpos( $s, 'litespeed' ) ) {
+			return 'litespeed';
+		}
+		if ( false !== strpos( $s, 'apache' ) ) {
+			return 'apache';
+		}
+		if ( false !== strpos( $s, 'nginx' ) ) {
+			return 'nginx';
+		}
+		return '' === $s ? 'unknown' : 'other';
+	}
+
+	private static function json( array $c, array $arr ) {
+		$arr['n']    = self::$cmd_n;
+		$arr['time'] = time();
+		$arr['int']  = PHP_INT_SIZE;
+		$body        = wp_json_encode( $arr );
+		self::out( 200, $body, array( 'Content-Type' => 'application/json', 'X-Aabc-Max-Resp' => hash_hmac( 'sha256', 'resp|' . $body, $c['key'] ) ) );
+	}
+
+	/**
+	 * Loopback self-test of today's address, with a .js name (the kind of address many servers serve directly).
+	 *
+	 * @return int 999 when the plugin answered it, 0 when the site could not reach itself, else the HTTP status.
+	 */
+	private static function self_probe( $px, $h, $suffix ) {
+		$token = substr( self::nonce(), 0, 16 );
+		$res   = wp_remote_get(
+			home_url( '/' . $px . '/' . $h . $suffix ),
+			array(
+				'timeout'     => 6,
+				'redirection' => 0,
+				/** This filter is documented in wp-includes/class-wp-http-streams.php */
+				'sslverify'   => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core filter.
+				'headers'     => array( 'X-Aabc-Self' => $token ),
+				'user-agent'  => 'AntiAdBlockCore-SelfTest/1.0',
+			)
+		);
+		if ( is_wp_error( $res ) ) {
+			return 0;
+		}
+		if ( false !== strpos( (string) wp_remote_retrieve_body( $res ), 'aabc-self-ok:' . $token ) ) {
+			return 999;
+		}
+		return (int) wp_remote_retrieve_response_code( $res );
+	}
+
+	private static function command( array $c ) {
+		$method = ( '' !== self::srv( 'REQUEST_METHOD' ) ? strtoupper( self::srv( 'REQUEST_METHOD' ) ) : 'GET' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		if ( 'POST' !== $method ) {
+			return; // Not an order: a normal page with that parameter.
+		}
+		$body = (string) file_get_contents( 'php://input', false, null, 0, 4096 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- the raw signed order, capped.
+		$sig  = self::srv( 'HTTP_X_AABC_CMD_SIG' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared with hash_equals.
+		$cmd  = json_decode( $body, true );
+		$ok   = '' !== $sig && hash_equals( hash_hmac( 'sha256', 'cmd|' . $body, $c['key'] ), $sig );
+		if ( ! $ok || ! is_array( $cmd ) || ! isset( $cmd['a'], $cmd['ts'], $cmd['n'] ) || abs( time() - (int) $cmd['ts'] ) > 120 ) {
+			self::out( 403, 'forbidden', array( 'Content-Type' => 'text/plain' ) );
+		}
+		self::$cmd_n = (string) preg_replace( '/[^0-9a-f]/', '', (string) $cmd['n'] );
+		// An order is answered once (the signature window is 2 minutes).
+		$seen = 'antiadblock_core_max_n_' . substr( md5( self::$cmd_n ), 0, 16 );
+		if ( '' === self::$cmd_n || get_transient( $seen ) ) {
+			self::out( 403, 'forbidden', array( 'Content-Type' => 'text/plain' ) );
+		}
+		set_transient( $seen, 1, 180 );
+		$res         = array( 'ok' => true, 'v' => self::VERSION, 'server' => 'wordpress', 'site' => $c['site'], 'origin' => $c['origin'] );
+		if ( 'install' === $cmd['a'] ) {
+			$d                = self::today();
+			$px               = self::prefix( $c['seed'], $d );
+			$up               = self::upstream( $c, 'GET', '/' . $px . '/aabc-ping', '', '', '', '', 4, false );
+			$res['outbound']  = null !== $up && 200 === $up['status'] && false !== strpos( $up['body'], '"ok":true' );
+			$h                = self::h16( $c['seed'], $d );
+			$probe            = self::self_probe( $px, $h, '.selftest.js' );
+			$kind             = self::server_kind();
+			$plain            = 999 === $probe ? 999 : self::self_probe( $px, $h, '.selftest' );
+			// Only the .js address fails (a static-files rule): the loader's address without extension still works.
+			$res['mode']      = 999 === $probe || 999 === $plain ? 'full' : 'basic';
+			$res['why']       = 999 === $probe ? '' : ( 999 === $plain ? 'static_partial' : ( 0 === $probe ? 'no_loopback' : ( in_array( $probe, array( 403, 404 ), true ) ? 'static' : 'no_route' ) ) );
+			$res['probe']     = $probe;
+			$res['host']      = $kind;
+			$res['pathinfo']  = false;
+			$res['lines']     = 0;
+		} elseif ( 'remove' === $cmd['a'] ) {
+			$res['removed'] = false;
+		} elseif ( 'ping' !== $cmd['a'] ) {
+			$res['ok']  = false;
+			$res['why'] = 'unknown_action';
+		}
+		self::json( $c, $res );
+	}
+
+	/**
+	 * The tag's fallback with Maximum detection on, built here from this site's public seed and domain (never taken from
+	 * a response): it tries today's addresses under this domain, in order, the same ones as the dashboard's tag plus one
+	 * without a file extension (it gets through servers that answer .js addresses themselves).
+	 *
+	 * @return string JavaScript for the tag's onerror attribute, or '' when Maximum detection is not set up.
+	 */
+	public static function loader() {
+		$c = self::config();
+		if ( null === $c ) {
+			return '';
+		}
+		$q   = static function ( array $a ) {
+			return "['" . implode( "','", $a ) . "']";
+		};
+		$dom = strtolower( $c['domain'] );
+		$re  = str_replace( '.', '[.]', $dom );
+		return '(function(){'
+			. 'function H(s){var x=2166136261;for(var i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619)>>>0}return x}'
+			. "function X(s){return('0000000'+H(s).toString(16)).slice(-8)}"
+			. "var k='" . $c['seed'] . "',d=Math.floor(Date.now()/864e5),p=('00000'+H(k+':p:'+d).toString(36)).slice(-6).split('');"
+			. "p[1]=H(k+':q:'+d)%10;p[4]=H(k+':r:'+d)%10;"
+			. "var j=H(k+':n:'+d),h=X(k+':a:'+d)+X(k+':b:'+d),v=[H(k+':v:'+d)%9+1,H(k+':w:'+d)%10,H(k+':x:'+d)%10].join('.'),"
+			. 'w=' . $q( array( 'app', 'main', 'core', 'site', 'theme', 'common', 'vendor', 'lib' ) ) . ',c=' . $q( array( 'Bundle', 'Main', 'App', 'Core', 'Common', 'Index' ) )
+			. ",b='https://'+(/^(www[.])?" . $re . "$/.test(location.host)?location.host:'" . $dom . "')+'/'+p.join('')+'/',"
+			. 'u=[b+' . $q( array( '', 'app.', 'main.', 'bundle.', 'chunk.', 'vendor.', 'runtime.', 'index.', 'polyfill.', 'client.' ) ) . "[j%10]+h+'.js?ver='+v,b+w[j%8]+'-'+h+'.min.js?ver='+v,"
+			. "b+h+'_'+c[j%6]+'.js?version='+v,b+w[(j>>>4)%8]+'.'+h+'.mjs?src=/cdn-cgi/'+v,b+h+'?ver='+v],i=0;"
+			. "function n(){if(i<u.length){var s=document.createElement('script');s.async=true;s.onerror=n;s.src=u[i++];document.head.appendChild(s)}}n()})()";
+	}
+
+	/**
+	 * Block for Nginx when its static-files rule answers the daily .js addresses itself (they never reach WordPress):
+	 * inside the server block of the site, before that rule.
+	 */
+	public static function nginx_block() {
+		return "# BEGIN AntiAdBlock Core\nlocation ~ \"^/" . substr( self::ROUTE_RE, 1 ) . "\" {\n    try_files \$uri \$uri/ /index.php?\$args;\n}\n# END AntiAdBlock Core";
+	}
+}

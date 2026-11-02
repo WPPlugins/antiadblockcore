@@ -115,6 +115,16 @@ class AABC_Api_Client {
 		return self::request( 'POST', '/site/delivery', array( 'action' => 'check' ), $token, self::DELIVERY_TIMEOUT );
 	}
 
+	/**
+	 * Maximum detection (enable | check | disable). "check" makes the service call this WordPress back, so it waits longer.
+	 *
+	 * @param string $token  Site token.
+	 * @param string $action enable|check|disable.
+	 */
+	public static function max( $token, $action ) {
+		return self::request( 'POST', '/site/max', array( 'action' => $action ), $token, 'check' === $action ? 70 : self::DELIVERY_TIMEOUT );
+	}
+
 	public static function disconnect( $token ) {
 		return self::request( 'POST', '/disconnect', array(), $token );
 	}

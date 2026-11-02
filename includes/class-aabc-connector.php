@@ -186,14 +186,14 @@ class AABC_Connector {
 			return array( 'ok' => false, 'code' => $this->error_code( $res ), 'status' => $res['status'] );
 		}
 		$d = $res['data'];
-		if ( empty( $d['device_code'] ) || empty( $d['user_code'] ) || empty( $d['verify_url'] ) ) {
+		if ( empty( $d['device_code'] ) || empty( $d['user_code'] ) || '' === self::service_url( isset( $d['verify_url'] ) ? $d['verify_url'] : '' ) ) {
 			return array( 'ok' => false, 'code' => 'bad_response' );
 		}
 		$pending = array(
 			'device_code'       => (string) $d['device_code'],
 			'user_code'         => (string) $d['user_code'],
 			'user_code_display' => isset( $d['user_code_display'] ) ? (string) $d['user_code_display'] : (string) $d['user_code'],
-			'verify_url'        => esc_url_raw( (string) $d['verify_url'] ),
+			'verify_url'        => self::service_url( $d['verify_url'] ),
 			'interval'          => isset( $d['interval'] ) ? max( 3, (int) $d['interval'] ) : 5,
 			'expires_at'        => time() + ( isset( $d['expires_in'] ) ? (int) $d['expires_in'] : 1800 ),
 			'started_at'        => time(),
@@ -228,6 +228,22 @@ class AABC_Connector {
 	 * @param mixed $b Raw "blocked" object.
 	 * @return array|null {reason, sitesUsed, maxSites, planName, upgradeUrl, sitesUrl}
 	 */
+	/**
+	 * A link sent by the service, only if it points to the service itself (same scheme and host as the API base);
+	 * '' otherwise. Every dashboard link the admin page prints goes through here.
+	 *
+	 * @param mixed $url Raw URL.
+	 * @return string
+	 */
+	public static function service_url( $url ) {
+		$url  = is_string( $url ) ? esc_url_raw( $url ) : '';
+		$base = AABC_Api_Client::base();
+		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		$ok   = '' !== $host && strtolower( (string) wp_parse_url( $base, PHP_URL_HOST ) ) === $host
+			&& strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) ) === strtolower( (string) wp_parse_url( $base, PHP_URL_SCHEME ) );
+		return $ok ? $url : '';
+	}
+
 	public static function clean_block( $b ) {
 		if ( ! is_array( $b ) || empty( $b['reason'] ) || ! in_array( $b['reason'], array( 'site_limit', 'taken' ), true ) ) {
 			return null;
@@ -362,6 +378,11 @@ class AABC_Connector {
 
 	// ── Status view ─────────────────────────────────────────────────────────
 
+	/** Drops the cached status, so the next visit reads it again from the service. */
+	public function forget_view() {
+		delete_transient( self::TR_VIEW );
+	}
+
 	/**
 	 * GET /site, cached 5 minutes. Auth failures update the connection state.
 	 */
@@ -402,6 +423,27 @@ class AABC_Connector {
 				$site['fpStatus']  = ! empty( $view['delivery']['status'] ) ? sanitize_text_field( (string) $view['delivery']['status'] ) : 'NONE';
 				$site['fpError']   = ! empty( $view['delivery']['error'] ) ? sanitize_key( (string) $view['delivery']['error'] ) : null;
 				$site['keepThird'] = self::keep_third_after( $site, $was_delivery, $was_fp_status, $was_verified, ! empty( $site['keepThird'] ) );
+				// Maximum detection: the tag's fallback through this domain while it is on, and the local configuration
+				// kept in step (another technology chosen in the dashboard, or a renewed key).
+				$was_on         = ! empty( $site['maxOn'] );
+				$mx             = isset( $view['max'] ) && is_array( $view['max'] ) ? $view['max'] : null;
+				// Only a flag from the service: the fallback code itself is built here (AABC_Max::loader()).
+				$site['maxOn']  = $mx && ! empty( $mx['onerror'] ) && isset( $mx['stack'] ) && 'wp' === $mx['stack'];
+				unset( $site['maxOnerror'] );
+				if ( $mx ) {
+					$cfg = AABC_Max::config();
+					if ( ! isset( $mx['stack'] ) || 'wp' !== $mx['stack'] ) {
+						if ( $cfg ) {
+							AABC_Max::forget();
+						}
+					} elseif ( $cfg && ! empty( $mx['keyId'] ) && $mx['keyId'] !== $cfg['keyId'] ) {
+						// The key was renewed in the dashboard: fetch the new configuration.
+						$again = AABC_Api_Client::max( $token, 'enable' );
+						if ( $again['ok'] && isset( $again['data']['config'] ) ) {
+							AABC_Max::save_config( $again['data']['config'] );
+						}
+					}
+				}
 				// The service answered this token: whatever was revoked is over
 				// (a reconnection cut short between storing the token and the site).
 				$was_revoked = ! empty( $site['revoked'] );
@@ -410,7 +452,7 @@ class AABC_Connector {
 				// The markup changed (delivery flipped, the domain has just been
 				// verified through DNS, or the tag starts or stops being served):
 				// cached pages still carry the old one.
-				if ( $was_revoked || $was_url !== $site['scriptUrl'] || $was_verified !== ! empty( $site['verifiedAt'] ) || $was_serving !== self::is_serving( $site ) ) {
+				if ( $was_revoked || $was_on !== $site['maxOn'] || $was_url !== $site['scriptUrl'] || $was_verified !== ! empty( $site['verifiedAt'] ) || $was_serving !== self::is_serving( $site ) ) {
 					AABC_Frontend::purge_caches();
 				}
 			}
@@ -592,6 +634,100 @@ class AABC_Connector {
 		return $on ? $this->resume() : $this->pause();
 	}
 
+	// ── Maximum detection (1.2.0) ───────────────────────────────────────────
+
+	/** The "max" block of the last status read (null on servers without it). */
+	public function max_view() {
+		$v = $this->view();
+		return $v && isset( $v['max'] ) && is_array( $v['max'] ) ? $v['max'] : null;
+	}
+
+	/** Shared handling of a failed POST /site/max. */
+	private function max_failure( array $res ) {
+		if ( 0 === $res['status'] ) {
+			return $this->slow_answer();
+		}
+		if ( 404 === $res['status'] ) {
+			return array( 'ok' => false, 'code' => 'max_unsupported' );
+		}
+		$this->handle_auth_failure( $res );
+		if ( 401 === $res['status'] ) {
+			return array( 'ok' => false, 'code' => $this->error_code( $res ) );
+		}
+		$code = isset( $res['data']['error'] ) && is_string( $res['data']['error'] ) ? sanitize_key( $res['data']['error'] ) : $this->error_code( $res );
+		return array( 'ok' => false, 'code' => 'max_failed', 'error' => $code );
+	}
+
+	/**
+	 * Turn on Maximum detection: the service sends this site's configuration (its key included), the plugin stores it
+	 * and then runs the check (the service calls this WordPress back to confirm that today's addresses reach it).
+	 *
+	 * @return array {ok:bool, code:string, error?:string}
+	 */
+	public function max_enable() {
+		$token = $this->token();
+		if ( ! $token || ! $this->site() ) {
+			return array( 'ok' => false, 'code' => 'not_connected' );
+		}
+		$res = AABC_Api_Client::max( $token, 'enable' );
+		if ( ! $res['ok'] ) {
+			return $this->max_failure( $res );
+		}
+		if ( ! AABC_Max::save_config( isset( $res['data']['config'] ) ? $res['data']['config'] : null ) ) {
+			return array( 'ok' => false, 'code' => 'max_failed', 'error' => 'bad_config' );
+		}
+		return $this->max_check();
+	}
+
+	/**
+	 * "Check": the service confirms the route end to end; the result is in the next status read.
+	 *
+	 * @param bool $retried Internal: already retried with a fresh configuration.
+	 */
+	public function max_check( $retried = false ) {
+		$token = $this->token();
+		if ( ! $token || ! $this->site() ) {
+			return array( 'ok' => false, 'code' => 'not_connected' );
+		}
+		if ( null === AABC_Max::config() ) {
+			return $this->max_enable();
+		}
+		$res = AABC_Api_Client::max( $token, 'check' );
+		if ( ! $res['ok'] ) {
+			return $this->max_failure( $res );
+		}
+		$m = isset( $res['data']['max'] ) && is_array( $res['data']['max'] ) ? $res['data']['max'] : array();
+		// The key changed in the dashboard (or a stale copy): fetch the configuration again and check once more.
+		if ( ! $retried && isset( $m['error'] ) && 'old_file' === $m['error'] ) {
+			$again = AABC_Api_Client::max( $token, 'enable' );
+			if ( $again['ok'] && AABC_Max::save_config( isset( $again['data']['config'] ) ? $again['data']['config'] : null ) ) {
+				return $this->max_check( true );
+			}
+		}
+		// refresh_view() purges the page caches when the tag changes.
+		$this->refresh_view( true );
+		if ( isset( $m['mode'] ) && 'full' === $m['mode'] && empty( $m['error'] ) ) {
+			return array( 'ok' => true, 'code' => 'max_on' );
+		}
+		return array( 'ok' => false, 'code' => 'max_failed', 'error' => isset( $m['error'] ) && is_string( $m['error'] ) ? sanitize_key( $m['error'] ) : 'unknown' );
+	}
+
+	/** Back to Default: the service stops using the route on this domain and the plugin forgets its configuration. */
+	public function max_disable() {
+		$token = $this->token();
+		if ( ! $token || ! $this->site() ) {
+			return array( 'ok' => false, 'code' => 'not_connected' );
+		}
+		$res = AABC_Api_Client::max( $token, 'disable' );
+		if ( ! $res['ok'] ) {
+			return $this->max_failure( $res );
+		}
+		AABC_Max::forget();
+		$this->refresh_view( true );
+		AABC_Frontend::purge_caches();
+		return array( 'ok' => true, 'code' => 'max_off' );
+	}
+
 	/** Translate 401/503/network failures into persistent state flags. */
 	private function handle_auth_failure( array $res ) {
 		if ( 0 === $res['status'] ) {
@@ -648,6 +784,9 @@ class AABC_Connector {
 
 	public function disconnect() {
 		$token = $this->token();
+		if ( $token && null !== AABC_Max::config() ) {
+			AABC_Api_Client::max( $token, 'disable' ); // best-effort: the service also does it when the token is revoked.
+		}
 		if ( $token ) {
 			AABC_Api_Client::disconnect( $token ); // best-effort
 		}
@@ -659,6 +798,7 @@ class AABC_Connector {
 	/** Remove the connection locally. $all also drops settings and the activation stamp. */
 	public function forget( $all = false ) {
 		self::unschedule_refresh();
+		AABC_Max::forget();
 		delete_option( self::OPT_TOKEN );
 		delete_option( self::OPT_SITE );
 		delete_option( self::OPT_PENDING );
