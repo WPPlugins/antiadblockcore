@@ -436,8 +436,9 @@ class AABC_Connector {
 						if ( $cfg ) {
 							AABC_Max::forget();
 						}
-					} elseif ( $cfg && ! empty( $mx['keyId'] ) && $mx['keyId'] !== $cfg['keyId'] ) {
-						// The key was renewed in the dashboard: fetch the new configuration.
+					} elseif ( $cfg && ( ( ! empty( $mx['keyId'] ) && $mx['keyId'] !== $cfg['keyId'] ) || AABC_Max::legacy_origin() ) ) {
+						// The key or the subdomain was renewed in the dashboard, or the configuration predates the fixed
+						// forwarding address (1.2.2): fetch the current one.
 						$again = AABC_Api_Client::max( $token, 'enable' );
 						if ( $again['ok'] && isset( $again['data']['config'] ) ) {
 							AABC_Max::save_config( $again['data']['config'] );

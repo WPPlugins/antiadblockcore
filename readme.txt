@@ -4,7 +4,7 @@ Tags: anti adblock, adblock, ad blocker, adblock detector, ad recovery
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.1
+Stable tag: 1.2.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -79,7 +79,7 @@ This plugin relies on the AntiAdBlock Core service (https://antiadblockcore.com)
 * **When you connect:** nothing is sent until you click the connect button. Then the plugin sends your site address and name, the WordPress, PHP and plugin versions, your admin language and whether the site is a multisite, a subfolder install or a non-production environment to https://antiadblockcore.com. It receives a token limited to this site, used to read the site's status, usage and plan and to verify your domain. No user accounts, emails or content of your site are ever sent.
 * **In the background:** while connected, the plugin reads that status once an hour so the script address, the verification state and your quota stay current. It stops when you disconnect.
 * **On your pages:** once the domain is verified, your pages load the detection script from a subdomain of your own domain that points to the service (you create that DNS record yourself; nothing is changed for you). Sites that connected before 1.2.0 with the older third-party delivery keep loading it from antiadblockcore.com until they switch.
-* **Maximum detection (only if you turn it on):** the plugin receives a key for this site from the service and answers a short list of daily addresses on your domain. For a visitor who cannot reach your subdomain, it forwards that request (the script, and the same reports the script sends) to the service through your subdomain, signed with the key, together with the visitor's IP address and country (from Cloudflare when your site is behind it) and the same request headers a browser sends to the subdomain (user agent, language, accepted content types, origin, the page address without its query string, and the script's own signed report headers), so the service can protect itself and count the visit as it would through the subdomain. It does not pass on cookies and does not set any. The service can also send this WordPress signed requests to check that it works. Turning it off, disconnecting or uninstalling removes the key. For each page view the script reports whether an ad blocker was detected and which kind, the page path, the browser type and the country derived from the visitor's IP address. The IP address is used in transit to derive the country and to protect the service; it is not stored in the statistics and is deleted from the service's server access logs after 14 days. To count recoveries correctly, the script keeps a few small first-party entries on your own domain: in the browser's local or session storage and, when your site spans several subdomains, in a first-party cookie on your domain. They hold when an ad blocker was last seen and which kind, a few flags for the current visit (such as the page and whether the message was closed) and, for up to 24 hours, reports that could not be sent yet. They contain no identifier of the visitor, are not used for advertising, profiling or tracking across sites, and are ignored after 30 days; the cookie expires then. Describe them in your privacy or cookie policy and decide, under the rules that apply to you, whether your consent tool should cover them.
+* **Maximum detection (only if you turn it on):** the plugin receives a key for this site from the service and answers a short list of daily addresses on your domain. For a visitor who cannot reach your subdomain, it forwards that request (the script, and the same reports the script sends) to the service (https://antiadblockcore.com), signed with the key, together with the visitor's IP address and country (from Cloudflare when your site is behind it) and the same request headers a browser sends to the subdomain (user agent, language, accepted content types, origin, the page address without its query string, and the script's own signed report headers), so the service can protect itself and count the visit as it would through the subdomain. It does not pass on cookies and does not set any. The service can also send this WordPress signed requests to check that it works. Turning it off, disconnecting or uninstalling removes the key. For each page view the script reports whether an ad blocker was detected and which kind, the page path, the browser type and the country derived from the visitor's IP address. The IP address is used in transit to derive the country and to protect the service; it is not stored in the statistics and is deleted from the service's server access logs after 14 days. To count recoveries correctly, the script keeps a few small first-party entries on your own domain: in the browser's local or session storage and, when your site spans several subdomains, in a first-party cookie on your domain. They hold when an ad blocker was last seen and which kind, a few flags for the current visit (such as the page and whether the message was closed) and, for up to 24 hours, reports that could not be sent yet. They contain no identifier of the visitor, are not used for advertising, profiling or tracking across sites, and are ignored after 30 days; the cookie expires then. Describe them in your privacy or cookie policy and decide, under the rules that apply to you, whether your consent tool should cover them.
 * **Credit:** the message shown to visitors who have an ad blocker carries a small "powered by AntiAdBlock Core" link. It appears only inside that message, only for visitors with an ad blocker, and higher plans can switch it off.
 * Terms of service: https://antiadblockcore.com/terms
 * Privacy policy: https://antiadblockcore.com/privacy
@@ -153,13 +153,16 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 
 == Screenshots ==
 
-1. Settings page after connecting: overview (site, account, delivery, status), protection switch and installation check.
+1. Home tab after connecting: site, account, delivery and status at a glance, and the detections used this cycle.
 2. Connecting: the plugin opens your AntiAdBlock Core account in a new tab and waits for your approval, with the security code to check.
 3. The anti-adblock message a visitor with an ad blocker sees.
 4. Configuration: delivery, protection level (Default or Maximum detection), insertion, excluded users and pages.
-5. First-party delivery: the setup steps and the single CNAME record to create.
+5. First-party delivery: the setup steps and the single CNAME record to create (on Cloudflare, with the orange cloud on).
 
 == Changelog ==
+
+= 1.2.2 =
+* Maximum detection: the plugin now forwards to a fixed address of the service instead of your subdomain, so your own Cloudflare firewall or bot protection can no longer block it, and it keeps working if your subdomain is renewed. Nothing to do: it switches over by itself.
 
 = 1.2.1 =
 * Maximum detection: if every address on your domain fails for a visitor (for example, the service is down), that browser stops trying them for 10 minutes, so your server never gets extra load from it. The plugin also gives up sooner and waits longer before trying the service again.
@@ -201,6 +204,9 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 * The readme and the suggested privacy policy text describe the small first-party entry the script keeps in the visitor's browser.
 
 == Upgrade Notice ==
+
+= 1.2.2 =
+Maximum detection no longer depends on your subdomain or your own Cloudflare settings.
 
 = 1.2.1 =
 Maximum detection is lighter on your server when the service has a problem, and reads the visitor's address correctly behind Cloudflare plus a local proxy.

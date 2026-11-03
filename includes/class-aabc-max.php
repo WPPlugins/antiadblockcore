@@ -58,7 +58,16 @@ final class AABC_Max {
 	 * @return array|null {site, key, keyId, seed, origin, domain}
 	 */
 	public static function config() {
-		$c = get_option( self::OPT );
+		return self::validate( get_option( self::OPT ) );
+	}
+
+	/**
+	 * A configuration, validated (see config()).
+	 *
+	 * @param mixed $c Raw configuration.
+	 * @return array|null
+	 */
+	private static function validate( $c ) {
 		if ( ! is_array( $c ) ) {
 			return null;
 		}
@@ -70,12 +79,16 @@ final class AABC_Max {
 		if ( ! preg_match( '/^[a-z0-9]{20,40}$/i', $c['site'] ) || ! preg_match( '/^[0-9a-f]{64}$/', $c['key'] ) || ! preg_match( '/^[0-9a-f]{12}$/', $c['seed'] ) ) {
 			return null;
 		}
-		if ( ! preg_match( '#^https://[a-z0-9.-]+/m$#', $c['origin'] ) || ! preg_match( '/^[a-z0-9.-]{3,190}$/', $c['domain'] ) ) {
+		if ( ! preg_match( '#^https://[a-z0-9.-]+/mx?$#', $c['origin'] ) || ! preg_match( '/^[a-z0-9.-]{3,190}$/', $c['domain'] ) ) {
 			return null;
 		}
-		// The forwarding origin is always the site's own subdomain.
-		$host = (string) wp_parse_url( $c['origin'], PHP_URL_HOST );
-		if ( substr( $host, - ( strlen( $c['domain'] ) + 1 ) ) !== '.' . $c['domain'] ) {
+		// The forwarding origin is the service's fixed address (https://<service>/mx, since 1.2.2) or, for a configuration
+		// from before, the site's own subdomain (https://<subdomain>/m). Never anything else.
+		$host    = (string) wp_parse_url( $c['origin'], PHP_URL_HOST );
+		$service = strtolower( (string) wp_parse_url( AABC_Api_Client::base(), PHP_URL_HOST ) );
+		$fixed   = '' !== $service && $c['origin'] === 'https://' . $service . '/mx';
+		$sub     = '/m' === substr( $c['origin'], -2 ) && substr( $host, - ( strlen( $c['domain'] ) + 1 ) ) === '.' . $c['domain'];
+		if ( ! $fixed && ! $sub ) {
 			return null;
 		}
 		$bench = defined( 'AABC_MAX_TEST_ORIGIN' ) && is_string( AABC_MAX_TEST_ORIGIN ) && '' !== AABC_MAX_TEST_ORIGIN && 'production' !== wp_get_environment_type();
@@ -108,13 +121,19 @@ final class AABC_Max {
 			$clean[ $k ] = isset( $c[ $k ] ) && is_string( $c[ $k ] ) ? strtolower( trim( $c[ $k ] ) ) : '';
 		}
 		$clean['site'] = isset( $c['site'] ) && is_string( $c['site'] ) ? trim( $c['site'] ) : '';
-		// Autoloaded on purpose: the early check below reads it on requests that may be ours.
-		update_option( self::OPT, $clean, true );
-		if ( null === self::config() ) {
-			delete_option( self::OPT );
+		// Validated BEFORE saving: an invalid answer never replaces a configuration that works.
+		if ( null === self::validate( $clean ) ) {
 			return false;
 		}
+		// Autoloaded on purpose: the early check below reads it on requests that may be ours.
+		update_option( self::OPT, $clean, true );
 		return true;
+	}
+
+	/** The stored configuration still forwards through the site's subdomain (saved before 1.2.2). */
+	public static function legacy_origin() {
+		$c = get_option( self::OPT );
+		return is_array( $c ) && isset( $c['origin'] ) && is_string( $c['origin'] ) && '/m' === substr( $c['origin'], -2 );
 	}
 
 	public static function forget() {
