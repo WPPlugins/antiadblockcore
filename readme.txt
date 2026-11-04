@@ -4,7 +4,7 @@ Tags: anti adblock, adblock, ad blocker, adblock detector, ad recovery
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.2
+Stable tag: 1.2.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -53,7 +53,7 @@ No snippets to copy, no theme files to edit. The plugin adds the script to every
 = Everything under control from WordPress =
 
 * **Overview:** site, account, delivery and status at a glance, with a Check button and a link to the step-by-step guide.
-* **Protection level:** Default or Maximum detection, with a check that confirms from outside that it works and plain-language help when something on your server needs a change.
+* **Protection level:** Standard or Maximum detection, with a check that confirms from outside that it works and plain-language help when something on your server needs a change.
 * **Your account inside WordPress:** account name, plan, usage of the current cycle, a monthly chart and your latest notifications from AntiAdBlock Core.
 * **Protection switch:** turn ad block protection on or off on this WordPress.
 * **Installation check:** opens your home page and your latest posts and pages as an anonymous visitor and confirms the script is on each one, and off the pages you excluded.
@@ -156,10 +156,13 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 1. Home tab after connecting: site, account, delivery and status at a glance, and the detections used this cycle.
 2. Connecting: the plugin opens your AntiAdBlock Core account in a new tab and waits for your approval, with the security code to check.
 3. The anti-adblock message a visitor with an ad blocker sees.
-4. Configuration: delivery, protection level (Default or Maximum detection), insertion, excluded users and pages.
+4. Configuration: delivery, protection level (Standard or Maximum detection), insertion, excluded users and pages.
 5. First-party delivery: the setup steps and the single CNAME record to create (on Cloudflare, with the orange cloud on).
 
 == Changelog ==
+
+= 1.2.3 =
+* The two protection levels are now called Standard and Maximum detection, as in your AntiAdBlock Core dashboard.
 
 = 1.2.2 =
 * Maximum detection: the plugin now forwards to a fixed address of the service instead of your subdomain, so your own Cloudflare firewall or bot protection can no longer block it, and it keeps working if your subdomain is renewed. Nothing to do: it switches over by itself.
@@ -167,7 +170,7 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 = 1.2.1 =
 * Maximum detection: if every address on your domain fails for a visitor (for example, the service is down), that browser stops trying them for 10 minutes, so your server never gets extra load from it. The plugin also gives up sooner and waits longer before trying the service again.
 * Maximum detection: the visitor's address is read correctly when Cloudflare and a local proxy are both in front of WordPress.
-* Clearer messages when a firewall blocks the check, when Maximum detection was set up with a file from the dashboard, and when you go back to Default with the tag pasted by hand.
+* Clearer messages when a firewall blocks the check, when Maximum detection was set up with a file from the dashboard, and when you go back to Standard with the tag pasted by hand.
 
 = 1.2.0 =
 * New look: the settings page now has the same design as your AntiAdBlock Core dashboard, in four tabs (Home, Configuration, Account and usage, Statistics), with the monthly chart, cycle usage and your latest notifications.
@@ -204,6 +207,9 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 * The readme and the suggested privacy policy text describe the small first-party entry the script keeps in the visitor's browser.
 
 == Upgrade Notice ==
+
+= 1.2.3 =
+The first protection level is now called Standard, as in your dashboard.
 
 = 1.2.2 =
 Maximum detection no longer depends on your subdomain or your own Cloudflare settings.

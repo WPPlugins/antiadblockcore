@@ -713,7 +713,7 @@ class AABC_Connector {
 		return array( 'ok' => false, 'code' => 'max_failed', 'error' => isset( $m['error'] ) && is_string( $m['error'] ) ? sanitize_key( $m['error'] ) : 'unknown' );
 	}
 
-	/** Back to Default: the service stops using the route on this domain and the plugin forgets its configuration. */
+	/** Back to Standard: the service stops using the route on this domain and the plugin forgets its configuration. */
 	public function max_disable() {
 		$token = $this->token();
 		if ( ! $token || ! $this->site() ) {

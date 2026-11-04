@@ -223,7 +223,7 @@ class AABC_Admin_Page {
 	}
 
 	/**
-	 * Maximum detection: turn on, check again or go back to Default. Turning on and checking wait for the service to
+	 * Maximum detection: turn on, check again or go back to Standard. Turning on and checking wait for the service to
 	 * call this WordPress back (up to about a minute), so the request gets more time than PHP's usual 30 s.
 	 */
 	public static function rest_max( WP_REST_Request $req ) {
@@ -342,8 +342,8 @@ class AABC_Admin_Page {
 				return __( 'Maximum detection is on: when a visitor cannot reach your subdomain, the script loads through your own domain.', 'antiadblockcore' );
 			case 'max_off':
 				return 'manual' === AABC_Connector::instance()->settings()['mode']
-					? __( 'Back to Default: the script loads from your subdomain. You paste the tag by hand: copy it again from "Not seeing the script?".', 'antiadblockcore' )
-					: __( 'Back to Default: the script loads from your subdomain.', 'antiadblockcore' );
+					? __( 'Back to Standard: the script loads from your subdomain. You paste the tag by hand: copy it again from "Not seeing the script?".', 'antiadblockcore' )
+					: __( 'Back to Standard: the script loads from your subdomain.', 'antiadblockcore' );
 			case 'max_unsupported':
 				return __( 'Maximum detection cannot be turned on from here yet. Try again later or contact support.', 'antiadblockcore' );
 			case 'max_failed':
@@ -389,7 +389,7 @@ class AABC_Admin_Page {
 			case 'wp_subdir':
 				return __( 'This WordPress lives in a subfolder of the domain, and the addresses of Maximum detection go at the root of the domain, outside WordPress. Contact support for another way.', 'antiadblockcore' );
 			case 'other_stack':
-				return __( 'Maximum detection is set up for this site with a file from the dashboard. Go back to Default there first.', 'antiadblockcore' );
+				return __( 'Maximum detection is set up for this site with a file from the dashboard. Go back to Standard there first.', 'antiadblockcore' );
 			case 'paused':
 				return __( 'This site is paused in the dashboard. Activate it first.', 'antiadblockcore' );
 			case 'not_connected':
@@ -1093,7 +1093,7 @@ class AABC_Admin_Page {
 	}
 
 	/**
-	 * Protection level: Default (the subdomain) or Maximum detection (a second way in through the site's own domain,
+	 * Protection level: Standard (the subdomain) or Maximum detection (a second way in through the site's own domain,
 	 * served by this plugin: AABC_Max). As Delivery mode: the two options as glass groups, the one in use lit.
 	 *
 	 * @param array $site  Site snapshot.
@@ -1133,7 +1133,7 @@ class AABC_Admin_Page {
 
 		// Default.
 		echo '<div class="aabc-group aabc-option aabc-tone--' . ( $lit ? 'steel' : 'ember is-lit' ) . '"' . ( $lit ? '' : ' aria-current="true"' ) . '>';
-		echo '<div class="aabc-option__head">' . self::icon( 'radio' ) . '<strong>' . esc_html__( 'Default', 'antiadblockcore' ) . '</strong>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- icon() escapes through wp_kses().
+		echo '<div class="aabc-option__head">' . self::icon( 'radio' ) . '<strong>' . esc_html__( 'Standard', 'antiadblockcore' ) . '</strong>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- icon() escapes through wp_kses().
 		if ( ! $lit ) {
 			echo '<span class="aabc-option__now">' . self::onoff( true, __( 'In use', 'antiadblockcore' ), 'ember' ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- onoff() escapes.
 		}
@@ -1162,11 +1162,11 @@ class AABC_Admin_Page {
 		$busy_on    = __( 'Turning on… up to a minute', 'antiadblockcore' );
 		$busy_check = __( 'Checking from outside… up to a minute', 'antiadblockcore' );
 		$check_btn  = self::lqbtn( __( 'Check again', 'antiadblockcore' ), 'refresh', array( 'tone' => $failed ? 'warning' : 'steel', 'on' => $failed, 'attrs' => array( 'data-aabc-action' => 'max', 'data-aabc-body' => wp_json_encode( array( 'action' => 'check' ) ), 'data-aabc-busy' => $busy_check ) ) );
-		$off_btn    = self::lqbtn( __( 'Back to Default', 'antiadblockcore' ), 'undo', array( 'tone' => 'steel', 'attrs' => array( 'data-aabc-action' => 'max', 'data-aabc-body' => wp_json_encode( array( 'action' => 'disable' ) ), 'data-aabc-confirm' => __( 'Go back to Default? The script keeps loading from your subdomain, without the second way in through your own domain.', 'antiadblockcore' ) ) ) );
+		$off_btn    = self::lqbtn( __( 'Back to Standard', 'antiadblockcore' ), 'undo', array( 'tone' => 'steel', 'attrs' => array( 'data-aabc-action' => 'max', 'data-aabc-body' => wp_json_encode( array( 'action' => 'disable' ) ), 'data-aabc-confirm' => __( 'Go back to Standard? The script keeps loading from your subdomain, without the second way in through your own domain.', 'antiadblockcore' ) ) ) );
 		$wait_hint  = '<p class="aabc-hint">' . esc_html__( 'It takes up to a minute: we check from outside that it works.', 'antiadblockcore' ) . '</p>';
 
 		if ( $other ) {
-			echo '<p class="aabc-note">' . esc_html__( 'Maximum detection is set up for this site with a file from the dashboard, but the tag this plugin inserts does not use it. To have it here, with no file: go back to Default in the dashboard, then turn it on in this section.', 'antiadblockcore' ) . '</p>';
+			echo '<p class="aabc-note">' . esc_html__( 'Maximum detection is set up for this site with a file from the dashboard, but the tag this plugin inserts does not use it. To have it here, with no file: go back to Standard in the dashboard, then turn it on in this section.', 'antiadblockcore' ) . '</p>';
 			if ( ! empty( $links['settings'] ) ) {
 				echo self::lqbtn( __( 'Site settings', 'antiadblockcore' ), 'sliders', array( 'href' => $links['settings'], 'external' => true, 'tone' => 'steel' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- lqbtn() escapes.
 			}
