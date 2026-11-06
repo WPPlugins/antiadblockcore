@@ -422,6 +422,8 @@ class AABC_Connector {
 				$site['fpHost']    = ! empty( $view['delivery']['host'] ) ? sanitize_text_field( (string) $view['delivery']['host'] ) : null;
 				$site['fpStatus']  = ! empty( $view['delivery']['status'] ) ? sanitize_text_field( (string) $view['delivery']['status'] ) : 'NONE';
 				$site['fpError']   = ! empty( $view['delivery']['error'] ) ? sanitize_key( (string) $view['delivery']['error'] ) : null;
+				$site['fpRetired'] = ! empty( $view['delivery']['retired'] );
+				$site['fpTaken']   = ! empty( $view['delivery']['domainTaken'] );
 				$site['keepThird'] = self::keep_third_after( $site, $was_delivery, $was_fp_status, $was_verified, ! empty( $site['keepThird'] ) );
 				// Maximum detection: the tag's fallback through this domain while it is on, and the local configuration
 				// kept in step (another technology chosen in the dashboard, or a renewed key).
@@ -507,7 +509,10 @@ class AABC_Connector {
 			'error'      => isset( $site['fpError'] ) ? (string) $site['fpError'] : '',
 			'fp_active'  => 'FIRST_PARTY' === $mode && 'ACTIVE' === $status,
 			'fp_pending' => 'FIRST_PARTY' === $mode && 'ACTIVE' !== $status,
-			'keep_third' => 'FIRST_PARTY' === $mode && 'ACTIVE' !== $status && ! empty( $site['keepThird'] ),
+			// Third-party delivery has ended for a retired site: there is no old tag left to keep serving.
+			'keep_third' => 'FIRST_PARTY' === $mode && 'ACTIVE' !== $status && ! empty( $site['keepThird'] ) && empty( $site['fpRetired'] ),
+			'retired'    => 'FIRST_PARTY' === $mode && 'ACTIVE' !== $status && ! empty( $site['fpRetired'] ),
+			'taken'      => 'FIRST_PARTY' === $mode && 'ACTIVE' !== $status && ! empty( $site['fpTaken'] ),
 		);
 	}
 
@@ -566,6 +571,8 @@ class AABC_Connector {
 		$site['fpHost']    = ! empty( $d['host'] ) ? sanitize_text_field( (string) $d['host'] ) : ( isset( $site['fpHost'] ) ? $site['fpHost'] : null );
 		$site['fpStatus']  = ! empty( $d['status'] ) ? sanitize_text_field( (string) $d['status'] ) : ( 'THIRD_PARTY' === $mode ? 'NONE' : 'PENDING_DNS' );
 		$site['fpError']   = ! empty( $d['error'] ) ? sanitize_key( (string) $d['error'] ) : null;
+		$site['fpRetired'] = ! empty( $d['retired'] );
+		$site['fpTaken']   = ! empty( $d['domainTaken'] );
 		// Decided here and not left to the next status read: the switch was made
 		// from this page, so we know whether a tag was being served before it.
 		$site['keepThird'] = 'FIRST_PARTY' === $site['delivery'] && 'ACTIVE' !== $site['fpStatus'] && $serving;
@@ -576,6 +583,13 @@ class AABC_Connector {
 		$after = self::delivery_of( $this->site() );
 		if ( 'FIRST_PARTY' === $mode && $after['fp_pending'] && 'expired' === $after['error'] ) {
 			return array( 'ok' => false, 'code' => 'reserve_failed' );
+		}
+		if ( 'FIRST_PARTY' === $mode && $after['taken'] ) {
+			return array( 'ok' => false, 'code' => 'hint_domain_taken' );
+		}
+		// The record was still in place: reserving the subdomain activated it at once.
+		if ( 'FIRST_PARTY' === $mode && $after['fp_active'] ) {
+			return array( 'ok' => true, 'code' => 'check_fp_active' );
 		}
 		return array( 'ok' => true, 'code' => 'FIRST_PARTY' === $mode ? 'delivery_first' : 'delivery_third' );
 	}
@@ -618,6 +632,9 @@ class AABC_Connector {
 		}
 		if ( $after['fp_pending'] && 'expired' === $after['error'] ) {
 			return array( 'ok' => false, 'code' => 'check_fp_expired' );
+		}
+		if ( $after['taken'] ) {
+			return array( 'ok' => false, 'code' => 'hint_domain_taken' );
 		}
 		// A subdomain that was not there before the check (a released one comes
 		// back this way) and whose record is still to be created.

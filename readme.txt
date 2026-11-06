@@ -4,7 +4,7 @@ Tags: anti adblock, adblock, ad blocker, adblock detector, ad recovery
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.3
+Stable tag: 1.2.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -161,6 +161,10 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 
 == Changelog ==
 
+= 1.2.4 =
+* Third-party delivery ended on November 15, 2026. A site that still used it now says so clearly and connects its domain with one button, then follows the usual DNS steps.
+* Clear message when the domain is already verified on another account.
+
 = 1.2.3 =
 * The two protection levels are now called Standard and Maximum detection, as in your AntiAdBlock Core dashboard.
 
@@ -207,6 +211,9 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 * The readme and the suggested privacy policy text describe the small first-party entry the script keeps in the visitor's browser.
 
 == Upgrade Notice ==
+
+= 1.2.4 =
+Third-party delivery has ended: sites that still used it can connect their domain with one button.
 
 = 1.2.3 =
 The first protection level is now called Standard, as in your dashboard.

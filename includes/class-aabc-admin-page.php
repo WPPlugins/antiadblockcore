@@ -301,6 +301,8 @@ class AABC_Admin_Page {
 				return __( 'The home page could not be fetched. Make sure the site is online and reachable over HTTPS, then check again.', 'antiadblockcore' );
 			case 'hint_redirect_other_domain':
 				return __( 'The home page redirects to another domain. Install and connect the plugin on that WordPress instead.', 'antiadblockcore' );
+			case 'hint_domain_taken':
+				return __( 'This domain is already verified on another AntiAdBlock Core account, so it cannot be connected here. If the domain is yours, contact support.', 'antiadblockcore' );
 			case 'hint_challenge':
 				return __( 'A firewall or a Cloudflare challenge blocked the check. Allow the User-Agent "AntiAdBlockCore-Verifier" (or pause the challenge) for a minute and check again.', 'antiadblockcore' );
 			case 'hint_meta_not_found':
@@ -635,8 +637,9 @@ class AABC_Admin_Page {
 			$delivery_mark = self::recommended_chapa();
 		} elseif ( $d['fp_pending'] ) {
 			$delivery_tone = 'warning';
-			$delivery_sub  = $d['keep_third'] ? __( 'Third-party keeps serving until the DNS record is active', 'antiadblockcore' ) : __( 'Waiting for the DNS record', 'antiadblockcore' );
-			$delivery_mark = self::pulse( 'warning', __( 'Setup pending', 'antiadblockcore' ), true );
+			$no_record     = $d['taken'] || ( $d['retired'] && '' === $d['host'] );
+			$delivery_sub  = $d['keep_third'] ? __( 'Third-party keeps serving until the DNS record is active', 'antiadblockcore' ) : ( $no_record ? __( 'No script is served', 'antiadblockcore' ) : __( 'Waiting for the DNS record', 'antiadblockcore' ) );
+			$delivery_mark = self::pulse( 'warning', $d['taken'] ? __( 'Domain not available', 'antiadblockcore' ) : ( $no_record ? __( 'Third-party ended', 'antiadblockcore' ) : __( 'Setup pending', 'antiadblockcore' ) ), true );
 		} else {
 			$delivery_tone = 'warning';
 			$delivery_sub  = __( 'Served from antiadblockcore.com', 'antiadblockcore' );
@@ -1279,6 +1282,9 @@ class AABC_Admin_Page {
 				} elseif ( 'PENDING_SSL' === $d['status'] ) {
 					$title = __( 'Almost there: issuing the certificate', 'antiadblockcore' );
 					$body  = __( 'The CNAME record is in place. As soon as the certificate is issued (usually a few minutes) the first-party code appears here.', 'antiadblockcore' );
+				} elseif ( $d['retired'] && '' === $d['host'] ) {
+					$title = __( 'Connect your domain first', 'antiadblockcore' );
+					$body  = __( 'Third-party delivery has ended, so the old code no longer works. Press "Connect your domain" at the top of this tab and create the DNS record it shows: the first-party code appears here once it is active.', 'antiadblockcore' );
 				} else {
 					$title = __( 'Add the CNAME record first', 'antiadblockcore' );
 					$body  = __( 'You chose first-party delivery, but the CNAME record of your subdomain is not active yet, so the script cannot be served from your own domain. Create the record shown in "Finish first-party delivery" at the top of this tab: the first-party code appears here as soon as it is active.', 'antiadblockcore' );
@@ -1762,7 +1768,13 @@ class AABC_Admin_Page {
 		if ( in_array( $eff, array( 'banned', 'account-suspended', 'disabled-admin' ), true ) ) {
 			return array( $eff, self::effective_label( $eff ), 'error', __( 'The script is not served. Open the dashboard or contact support for details.', 'antiadblockcore' ) );
 		}
-		if ( 'paused' === $eff ) {
+		if ( $d['taken'] ) {
+			return array( 'taken', __( 'Domain not available', 'antiadblockcore' ), 'error', __( 'This domain is already verified on another AntiAdBlock Core account, so it cannot be connected here. If the domain is yours, contact support.', 'antiadblockcore' ) );
+		}
+		if ( $d['retired'] && '' === $d['host'] ) {
+			return array( 'retired', __( 'Third-party ended', 'antiadblockcore' ), 'warning', $verified ? __( 'Third-party delivery ended on November 15, 2026, so the script no longer runs on this site. Connect your domain to turn detection back on: it takes one DNS record.', 'antiadblockcore' ) : __( 'Third-party delivery has ended. Connect your domain to start detection: it takes one DNS record, which also verifies the domain.', 'antiadblockcore' ) );
+		}
+		if ( 'paused' === $eff && ! $d['retired'] ) {
 			return array( 'paused', __( 'Paused', 'antiadblockcore' ), 'warning', __( 'This site is paused in the dashboard (by hand, or because the account holds more sites than the plan allows), so the script is not served.', 'antiadblockcore' ) );
 		}
 		if ( $d['fp_pending'] && ! $d['keep_third'] ) {
@@ -2020,7 +2032,25 @@ class AABC_Admin_Page {
 
 		self::ags_open( 'aabc-fp', 'radio', __( 'Configuration', 'antiadblockcore' ), __( 'Finish first-party delivery', 'antiadblockcore' ), 'warning' );
 		echo '<p class="aabc-desc">' . esc_html__( 'With first-party delivery the script loads from a subdomain of your own site, so it stays first-party for ad blockers. It takes one DNS record at your domain provider.', 'antiadblockcore' ) . '</p>';
-		if ( $d['keep_third'] ) {
+		// The domain belongs to another account: no record will change that.
+		if ( $d['taken'] ) {
+			echo '<p class="aabc-warn">' . esc_html__( 'This domain is already verified on another AntiAdBlock Core account, so it cannot be connected here. If the domain is yours, contact support.', 'antiadblockcore' );
+			if ( ! empty( $links['support'] ) ) {
+				echo ' <a href="' . esc_url( $links['support'] ) . '" target="_blank" rel="noopener">' . esc_html__( 'Contact support', 'antiadblockcore' ) . '</a>';
+			}
+			echo '</p>';
+			self::ags_close();
+			return;
+		}
+		if ( $d['retired'] ) {
+			echo '<p class="aabc-note aabc-note--warn">' . esc_html( ! empty( $site['verifiedAt'] ) ? __( 'Third-party delivery ended on November 15, 2026, so the script no longer runs on this site. Connect your domain to turn detection back on: it takes one DNS record.', 'antiadblockcore' ) : __( 'Third-party delivery has ended. Connect your domain to start detection: it takes one DNS record, which also verifies the domain.', 'antiadblockcore' ) ) . '</p>';
+			// No subdomain yet: one button reserves it and shows the record, then the usual steps follow.
+			if ( '' === $host && AABC_Connector::instance()->server_supports( 'delivery-switch' ) ) {
+				echo '<p class="aabc-actions"><button type="button" class="button button-primary" data-aabc-action="delivery" data-aabc-body="' . esc_attr( wp_json_encode( array( 'mode' => 'FIRST_PARTY' ) ) ) . '">' . esc_html__( 'Connect your domain', 'antiadblockcore' ) . '</button></p>';
+				self::ags_close();
+				return;
+			}
+		} elseif ( $d['keep_third'] ) {
 			echo '<p class="aabc-note">' . esc_html__( 'Meanwhile the third-party tag keeps serving, so the site stays protected while you set this up.', 'antiadblockcore' ) . '</p>';
 		} else {
 			echo '<p class="aabc-note aabc-note--warn">' . esc_html__( 'No script is served until the record is active: first-party was chosen when the site was connected, so the third-party tag is not used.', 'antiadblockcore' ) . '</p>';
