@@ -581,7 +581,18 @@ final class AABC_Max {
 			. 'u=[b+' . $q( array( '', 'app.', 'main.', 'bundle.', 'chunk.', 'vendor.', 'runtime.', 'index.', 'polyfill.', 'client.' ) ) . "[j%10]+h+'.js?ver='+v,b+w[j%8]+'-'+h+'.min.js?ver='+v,"
 			. "b+h+'_'+c[j%6]+'.js?version='+v,b+w[(j>>>4)%8]+'.'+h+'.mjs?src=/cdn-cgi/'+v,b+h+'?ver='+v],i=0;"
 			// Every address failed (the service down, or all of them blocked): this browser does not try them again for 10 minutes.
-			. "function n(){if(i<u.length){var s=document.createElement('script');s.async=true;s.onerror=n;s.src=u[i++];document.head.appendChild(s)}else{try{localStorage.setItem('_cfx',Date.now()+6e5)}catch(e){}}}n()})()";
+			// An address that loads but does not start the script (an empty file from a blocker's redirect rule fires no
+			// onerror) counts as failed too: the script sets window.__tlm as soon as it runs, and window.__tlx when the service
+			// stopped it on purpose (paused site, quota...), in which case no other address would serve it either.
+			. "function n(){if(i<u.length){var s=document.createElement('script');s.async=true;s.onerror=n;s.onload=function(){window.__tlm||window.__tlx||n()};s.src=u[i++];document.head.appendChild(s)}else{try{localStorage.setItem('_cfx',Date.now()+6e5)}catch(e){}}}n()})()";
+	}
+
+	/**
+	 * The tag's onload with Maximum detection: if the script loaded but did not start (an empty file from a blocker's
+	 * redirect rule), run the same fallback as the tag's own onerror. Not when the service stopped it on purpose.
+	 */
+	public static function tag_onload() {
+		return 'window.__tlm||window.__tlx||this.onerror()';
 	}
 
 	/**

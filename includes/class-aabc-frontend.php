@@ -299,6 +299,7 @@ class AABC_Frontend {
 				'src'         => $url,
 				'crossorigin' => 'anonymous',
 				'onerror'     => $max,
+				'onload'      => AABC_Max::tag_onload(),
 			);
 		} elseif ( $d['fp_active'] && $url !== $canonical ) {
 			$attrs = array(
@@ -368,6 +369,7 @@ class AABC_Frontend {
 			$onerror                    = self::max_onerror();
 			if ( '' !== $onerror ) {
 				$attributes['onerror'] = $onerror;
+				$attributes['onload']  = AABC_Max::tag_onload();
 			}
 		}
 		return $attributes;
