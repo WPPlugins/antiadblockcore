@@ -4,7 +4,7 @@ Tags: anti adblock, adblock, ad blocker, adblock detector, ad recovery
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.5
+Stable tag: 1.2.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -161,6 +161,10 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 
 == Changelog ==
 
+= 1.2.6 =
+* Domains that cannot have a first-party subdomain can now be protected: turn on Maximum detection and the script loads through your own domain, served by this plugin, with no DNS record to create.
+* On those sites the plugin explains what to do instead of asking you to contact support, and "Check pages" recognises the new tag.
+
 = 1.2.5 =
 * Maximum detection: when an ad blocker answers the script with an empty file instead of blocking it, the plugin now notices and loads it through the daily addresses on your domain, as it already did when the script was blocked.
 
@@ -214,6 +218,9 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 * The readme and the suggested privacy policy text describe the small first-party entry the script keeps in the visitor's browser.
 
 == Upgrade Notice ==
+
+= 1.2.6 =
+Sites whose domain cannot have a first-party subdomain can now use Maximum detection through their own domain.
 
 = 1.2.5 =
 Maximum detection also recovers the script when an ad blocker serves it as an empty file.

@@ -75,11 +75,16 @@ class AABC_Frontend {
 			return;
 		}
 		$meta = ! empty( $site['verifyToken'] ) && empty( $site['verifiedAt'] ) && ! $c->is_revoked() ? (string) $site['verifyToken'] : '';
-		$tag  = $this->should_inject() ? self::script_url() : '';
+		$inject = $this->should_inject();
+		// Domain-only delivery (1.2.6): the tag is the inline loader, recognised in the page by its own marker.
+		// Never the script address there: without a subdomain it would be the service's own domain.
+		$only   = AABC_Connector::delivery_of( $site )['domain_only'];
+		$inline = $inject && $only && self::domain_only();
+		$tag    = $inject ? ( $only ? ( $inline ? AABC_Max::loader_marker() : '' ) : self::script_url() ) : '';
 		if ( '' === $meta && '' === $tag ) {
 			return;
 		}
-		$this->fallback    = array( 'meta' => $meta, 'tag' => $tag, 'markers' => self::tag_markers( $site ) );
+		$this->fallback    = array( 'meta' => $meta, 'tag' => $tag, 'inline' => $inline, 'markers' => self::tag_markers( $site ) );
 		$this->carry       = '';
 		$this->buffer_done = false;
 		ob_start( array( $this, 'fallback_buffer' ), self::BUFFER_CHUNK );
@@ -149,7 +154,7 @@ class AABC_Frontend {
 				$present = $present || false !== strpos( $html, $m );
 			}
 			if ( ! $present ) {
-				$add .= self::tag_html( $this->fallback['tag'], array( 'data-aabc-inserted' => 'fallback' ) ) . "\n";
+				$add .= ( ! empty( $this->fallback['inline'] ) ? self::inline_tag_html( array( 'data-aabc-inserted' => 'fallback' ) ) : self::tag_html( $this->fallback['tag'], array( 'data-aabc-inserted' => 'fallback' ) ) ) . "\n";
 				// A theme that skips wp_head() but runs wp_footer() would print the
 				// enqueued tag again at the bottom: it is already on the page.
 				if ( function_exists( 'wp_scripts' ) ) {
@@ -194,7 +199,58 @@ class AABC_Frontend {
 		if ( is_array( $site ) && ! empty( $site['fpHost'] ) ) {
 			$out[] = '//' . $site['fpHost'] . '/';
 		}
+		// Domain-only delivery: the inline loader of this site (its seed).
+		if ( is_array( $site ) && AABC_Connector::delivery_of( $site )['domain_only'] && '' !== AABC_Max::loader_marker() ) {
+			$out[] = AABC_Max::loader_marker();
+		}
 		return $out;
+	}
+
+	/**
+	 * Domain-only delivery (1.2.6): the domain cannot have a first-party subdomain and Maximum detection is on, so the
+	 * tag is not a script address but the loader itself, inline: it goes straight to today's addresses under this
+	 * domain, which this plugin serves (AABC_Max). False while the local configuration is missing.
+	 */
+	public static function domain_only() {
+		$site = AABC_Connector::instance()->site();
+		return $site && AABC_Connector::delivery_of( $site )['domain_only'] && '' !== AABC_Max::loader();
+	}
+
+	/**
+	 * Markup of the inline tag of domain-only delivery, built by WordPress with wp_get_inline_script_tag(). The
+	 * attributes keep optimizers away from it (Cloudflare Rocket Loader, LiteSpeed Cache, WP Rocket).
+	 *
+	 * @param array $extra Extra attributes.
+	 * @return string
+	 */
+	public static function inline_tag_html( array $extra = array() ) {
+		$attrs = array_merge(
+			array(
+				'id'               => self::HANDLE . '-js',
+				'data-cfasync'     => 'false',
+				'data-no-optimize' => '1',
+				'data-no-defer'    => '1',
+				'data-no-minify'   => '1',
+				'nowprocket'       => true,
+			),
+			$extra
+		);
+		return wp_get_inline_script_tag( AABC_Max::loader(), $attrs );
+	}
+
+	/** Domain-only delivery: the inline tag, in <head> (where the enqueued tag would go). */
+	public function print_inline_tag() {
+		echo self::inline_tag_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built by wp_get_inline_script_tag(); the code comes from AABC_Max::loader(), made only of this site's validated seed and domain.
+	}
+
+	/**
+	 * What a page must contain for its tag to be the current one: the script address or, with domain-only delivery,
+	 * this site's piece of the inline loader.
+	 *
+	 * @return string
+	 */
+	public static function expected_fragment() {
+		return self::domain_only() ? AABC_Max::loader_marker() : self::script_url();
 	}
 
 	/**
@@ -281,6 +337,10 @@ class AABC_Frontend {
 			return '';
 		}
 		$d         = AABC_Connector::delivery_of( $site );
+		// Domain-only delivery: the inline loader is the whole tag (nothing to load from a subdomain).
+		if ( $d['domain_only'] ) {
+			return '' !== AABC_Max::loader() ? trim( self::inline_tag_html() ) : '';
+		}
 		$canonical = AABC_Api_Client::base() . '/s/' . rawurlencode( $site['id'] ) . '.js';
 		// First-party not active yet: nothing to paste, unless the third-party tag keeps serving meanwhile (then that one,
 		// or a site in Manual during the switch would be left with no script at all).
@@ -352,6 +412,15 @@ class AABC_Frontend {
 
 	public function enqueue_tag() {
 		if ( ! $this->should_inject() ) {
+			return;
+		}
+		// Domain-only delivery: no script address to enqueue; the inline loader is printed in <head> instead, right
+		// before the enqueued scripts (which WordPress prints at priority 9).
+		$site = AABC_Connector::instance()->site();
+		if ( $site && AABC_Connector::delivery_of( $site )['domain_only'] ) {
+			if ( '' !== AABC_Max::loader() ) {
+				add_action( 'wp_head', array( $this, 'print_inline_tag' ), 8 );
+			}
 			return;
 		}
 		$url = self::script_url();
@@ -469,6 +538,10 @@ class AABC_Frontend {
 		if ( $site && ! empty( $site['fpHost'] ) ) {
 			$frags[] = '//' . $site['fpHost'] . '/';
 			$hosts[] = $site['fpHost'];
+		}
+		// Domain-only delivery: the tag is an inline script; optimizers match inline code by a piece of its text.
+		if ( $site && AABC_Connector::delivery_of( $site )['domain_only'] ) {
+			$frags[] = "getItem('_cfx')";
 		}
 		$append = function ( $list ) use ( $frags, $handle ) {
 			$list = is_array( $list ) ? $list : array();

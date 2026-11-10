@@ -424,6 +424,8 @@ class AABC_Connector {
 				$site['fpError']   = ! empty( $view['delivery']['error'] ) ? sanitize_key( (string) $view['delivery']['error'] ) : null;
 				$site['fpRetired'] = ! empty( $view['delivery']['retired'] );
 				$site['fpTaken']   = ! empty( $view['delivery']['domainTaken'] );
+				// 1.2.6: the domain cannot have a subdomain and Maximum detection serves the script through the domain itself.
+				$site['fpDomainOnly'] = ! empty( $view['delivery']['domainOnly'] );
 				$site['keepThird'] = self::keep_third_after( $site, $was_delivery, $was_fp_status, $was_verified, ! empty( $site['keepThird'] ) );
 				// Maximum detection: the tag's fallback through this domain while it is on, and the local configuration
 				// kept in step (another technology chosen in the dashboard, or a renewed key).
@@ -437,6 +439,13 @@ class AABC_Connector {
 					if ( ! isset( $mx['stack'] ) || 'wp' !== $mx['stack'] ) {
 						if ( $cfg ) {
 							AABC_Max::forget();
+						}
+					} elseif ( ! $cfg && isset( $mx['mode'] ) && 'full' === $mx['mode'] ) {
+						// On for the service but the local configuration is gone (a cleaned option, a restored database): fetch
+						// it again. On a domain without a subdomain nothing else would serve the script.
+						$again = AABC_Api_Client::max( $token, 'enable' );
+						if ( $again['ok'] && isset( $again['data']['config'] ) ) {
+							AABC_Max::save_config( $again['data']['config'] );
 						}
 					} elseif ( $cfg && ( ( ! empty( $mx['keyId'] ) && $mx['keyId'] !== $cfg['keyId'] ) || AABC_Max::legacy_origin() ) ) {
 						// The key or the subdomain was renewed in the dashboard, or the configuration predates the fixed
@@ -502,15 +511,23 @@ class AABC_Connector {
 		$site   = is_array( $site ) ? $site : array();
 		$mode   = isset( $site['delivery'] ) && 'FIRST_PARTY' === $site['delivery'] ? 'FIRST_PARTY' : 'THIRD_PARTY';
 		$status = isset( $site['fpStatus'] ) ? (string) $site['fpStatus'] : 'NONE';
+		$error  = isset( $site['fpError'] ) ? (string) $site['fpError'] : '';
+		// 1.2.6: a domain the certificate provider does not accept never gets its subdomain ("blocked"). With Maximum
+		// detection on, the script is served through the domain itself by this plugin ("domain_only"): for every screen
+		// and for the front end that is first-party delivery in use, with no subdomain involved.
+		$blocked     = 'FIRST_PARTY' === $mode && 'ERROR' === $status && 'cf_blocked' === $error && empty( $site['fpTaken'] );
+		$domain_only = $blocked && ! empty( $site['fpDomainOnly'] ) && ! empty( $site['maxOn'] );
 		return array(
 			'mode'       => $mode,
 			'status'     => $status,
 			'host'       => isset( $site['fpHost'] ) ? (string) $site['fpHost'] : '',
-			'error'      => isset( $site['fpError'] ) ? (string) $site['fpError'] : '',
-			'fp_active'  => 'FIRST_PARTY' === $mode && 'ACTIVE' === $status,
-			'fp_pending' => 'FIRST_PARTY' === $mode && 'ACTIVE' !== $status,
+			'error'      => $error,
+			'blocked'     => $blocked,
+			'domain_only' => $domain_only,
+			'fp_active'  => 'FIRST_PARTY' === $mode && ( 'ACTIVE' === $status || $domain_only ),
+			'fp_pending' => 'FIRST_PARTY' === $mode && 'ACTIVE' !== $status && ! $domain_only,
 			// Third-party delivery has ended for a retired site: there is no old tag left to keep serving.
-			'keep_third' => 'FIRST_PARTY' === $mode && 'ACTIVE' !== $status && ! empty( $site['keepThird'] ) && empty( $site['fpRetired'] ),
+			'keep_third' => 'FIRST_PARTY' === $mode && 'ACTIVE' !== $status && ! $domain_only && ! empty( $site['keepThird'] ) && empty( $site['fpRetired'] ),
 			'retired'    => 'FIRST_PARTY' === $mode && 'ACTIVE' !== $status && ! empty( $site['fpRetired'] ),
 			'taken'      => 'FIRST_PARTY' === $mode && 'ACTIVE' !== $status && ! empty( $site['fpTaken'] ),
 		);
@@ -951,7 +968,7 @@ class AABC_Connector {
 		if ( ! self::is_serving( $site ) ) {
 			return array( 'ok' => false, 'code' => 'tag_not_ready' );
 		}
-		$expected = AABC_Frontend::script_url();
+		$expected = AABC_Frontend::expected_fragment();
 		$markers  = AABC_Frontend::tag_markers( $site );
 		$targets  = self::check_targets( $settings['excluded'] );
 		$bodies   = self::fetch_many( wp_list_pluck( $targets, 'url' ) );

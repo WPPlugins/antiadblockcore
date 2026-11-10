@@ -588,6 +588,17 @@ final class AABC_Max {
 	}
 
 	/**
+	 * A piece of the loader that is unique to this site (its public seed), to recognise the inline tag in a page.
+	 *
+	 * @return string '' when Maximum detection is not set up.
+	 */
+	public static function loader_marker() {
+		$c = self::config();
+		// Only the quoted seed: an optimizer may rename the variable around it.
+		return null === $c ? '' : "'" . $c['seed'] . "'";
+	}
+
+	/**
 	 * The tag's onload with Maximum detection: if the script loaded but did not start (an empty file from a blocker's
 	 * redirect rule), run the same fallback as the tag's own onerror. Not when the service stopped it on purpose.
 	 */

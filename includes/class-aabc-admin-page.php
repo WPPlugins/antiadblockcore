@@ -481,7 +481,8 @@ class AABC_Admin_Page {
 
 		// Configuration.
 		echo '<div class="aabc-panel" role="tabpanel" id="aabc-panel-settings" aria-labelledby="aabc-tab-settings" tabindex="0"' . ( 'settings' === $start ? '' : ' hidden' ) . '>';
-		if ( $d['fp_pending'] ) {
+		// A domain that cannot have a subdomain has no DNS step: while it is not verified, the domain check goes first.
+		if ( $d['fp_pending'] && ! ( $d['blocked'] && ! $verified && ! $d['keep_third'] ) ) {
 			$this->section_first_party( $site, $view, $d, $links );
 		} elseif ( ! $verified ) {
 			$this->section_verify( $site, $state );
@@ -637,9 +638,9 @@ class AABC_Admin_Page {
 			$delivery_mark = self::recommended_chapa();
 		} elseif ( $d['fp_pending'] ) {
 			$delivery_tone = 'warning';
-			$no_record     = $d['taken'] || ( $d['retired'] && '' === $d['host'] );
+			$no_record     = $d['taken'] || ( $d['retired'] && '' === $d['host'] ) || ( $d['blocked'] && ! $d['keep_third'] );
 			$delivery_sub  = $d['keep_third'] ? __( 'Third-party keeps serving until the DNS record is active', 'antiadblockcore' ) : ( $no_record ? __( 'No script is served', 'antiadblockcore' ) : __( 'Waiting for the DNS record', 'antiadblockcore' ) );
-			$delivery_mark = self::pulse( 'warning', $d['taken'] ? __( 'Domain not available', 'antiadblockcore' ) : ( $no_record ? __( 'Third-party ended', 'antiadblockcore' ) : __( 'Setup pending', 'antiadblockcore' ) ), true );
+			$delivery_mark = self::pulse( 'warning', $d['taken'] ? __( 'Domain not available', 'antiadblockcore' ) : ( $no_record && ! $d['blocked'] ? __( 'Third-party ended', 'antiadblockcore' ) : __( 'Setup pending', 'antiadblockcore' ) ), true );
 		} else {
 			$delivery_tone = 'warning';
 			$delivery_sub  = __( 'Served from antiadblockcore.com', 'antiadblockcore' );
@@ -1078,6 +1079,17 @@ class AABC_Admin_Page {
 	}
 
 	/**
+	 * Whether this site can be served through its own domain with Maximum detection although it cannot have a
+	 * subdomain (1.2.6): the service says so in the "max" block of the status read. Only once the domain is verified:
+	 * the "Protection level" section is not shown before.
+	 */
+	private static function max_offered() {
+		$c   = AABC_Connector::instance();
+		$max = $c->max_view();
+		return $c->is_verified() && is_array( $max ) && ! empty( $max['domainOnly'] ) && ( ! empty( $max['eligible'] ) || ( isset( $max['mode'] ) && 'full' === $max['mode'] ) );
+	}
+
+	/**
 	 * The First-party option: lit in the panel's ember when in use; otherwise (legacy third-party site) with the switch.
 	 * It is the target of "Go to Delivery settings" (third_party_notice()).
 	 */
@@ -1088,7 +1100,16 @@ class AABC_Admin_Page {
 		if ( $current ) {
 			echo '<span class="aabc-option__now">' . self::onoff( true, __( 'In use', 'antiadblockcore' ), 'ember' ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- onoff() escapes.
 		}
-		echo '</div><p>' . esc_html__( 'The script loads from a subdomain of your site, so it stays first-party for ad blockers. Needs one DNS record.', 'antiadblockcore' ) . '</p>';
+		$site = AABC_Connector::instance()->site();
+		$dlv  = AABC_Connector::delivery_of( $site );
+		if ( $dlv['domain_only'] ) {
+			$lead = __( 'The script loads through your own domain with Maximum detection, so it stays first-party for ad blockers. No DNS record needed.', 'antiadblockcore' );
+		} elseif ( $dlv['blocked'] && self::max_offered() ) {
+			$lead = __( 'This domain cannot have a first-party subdomain. With Maximum detection the script loads through your own domain instead, so it stays first-party for ad blockers.', 'antiadblockcore' );
+		} else {
+			$lead = __( 'The script loads from a subdomain of your site, so it stays first-party for ad blockers. Needs one DNS record.', 'antiadblockcore' );
+		}
+		echo '</div><p>' . esc_html( $lead ) . '</p>';
 		if ( ! $current && $can_switch ) {
 			echo self::lqbtn( __( 'Switch to first-party', 'antiadblockcore' ), 'radio', array( 'on' => true, 'tone' => 'success', 'attrs' => array( 'data-aabc-action' => 'delivery', 'data-aabc-body' => wp_json_encode( array( 'mode' => 'FIRST_PARTY' ) ), 'data-aabc-confirm' => __( 'Switch to first-party? The plugin shows you the DNS record to create. The third-party tag keeps serving until the record is active.', 'antiadblockcore' ) ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- lqbtn() escapes.
 		}
@@ -1118,6 +1139,9 @@ class AABC_Admin_Page {
 			$eligible = false;
 		}
 
+		// 1.2.6: the domain cannot have a subdomain, so Standard does not exist for it: Maximum detection is its delivery.
+		$domain_only = ! empty( $max['domainOnly'] );
+
 		// Set up with a file from the dashboard (another technology): read only here.
 		$other = in_array( $stack, array( 'php', 'next' ), true ) && null !== $mode;
 		$on    = 'wp' === $stack && 'full' === $mode && '' === $error;
@@ -1130,17 +1154,18 @@ class AABC_Admin_Page {
 		$settings = AABC_Connector::instance()->settings();
 		if ( $on && 'manual' === $settings['mode'] ) {
 			// The pasted tag does not update by itself.
-			echo '<p class="aabc-hint aabc-hint--warn">' . esc_html__( 'You paste the tag by hand: copy it again from "Not seeing the script?" below. It now carries the fallback through your domain.', 'antiadblockcore' ) . '</p>';
+			echo '<p class="aabc-hint aabc-hint--warn">' . esc_html( $domain_only ? __( 'You paste the tag by hand: copy it from "Not seeing the script?" below. It loads the script through your domain.', 'antiadblockcore' ) : __( 'You paste the tag by hand: copy it again from "Not seeing the script?" below. It now carries the fallback through your domain.', 'antiadblockcore' ) ) . '</p>';
 		}
 		echo '<div class="aabc-options">';
 
-		// Default.
-		echo '<div class="aabc-group aabc-option aabc-tone--' . ( $lit ? 'steel' : 'ember is-lit' ) . '"' . ( $lit ? '' : ' aria-current="true"' ) . '>';
+		// Default. Not in use (and not on offer) on a domain that cannot have a subdomain.
+		$std = ! $lit && ! $domain_only;
+		echo '<div class="aabc-group aabc-option aabc-tone--' . ( $std ? 'ember is-lit' : 'steel' ) . '"' . ( $std ? ' aria-current="true"' : '' ) . '>';
 		echo '<div class="aabc-option__head">' . self::icon( 'radio' ) . '<strong>' . esc_html__( 'Standard', 'antiadblockcore' ) . '</strong>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- icon() escapes through wp_kses().
-		if ( ! $lit ) {
+		if ( $std ) {
 			echo '<span class="aabc-option__now">' . self::onoff( true, __( 'In use', 'antiadblockcore' ), 'ember' ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- onoff() escapes.
 		}
-		echo '</div><p>' . esc_html__( 'The script loads from your subdomain.', 'antiadblockcore' ) . '</p></div>';
+		echo '</div><p>' . esc_html( $domain_only ? __( 'Not available for this domain: it cannot have a first-party subdomain.', 'antiadblockcore' ) : __( 'The script loads from your subdomain.', 'antiadblockcore' ) ) . '</p></div>';
 
 		// Maximum detection.
 		echo '<div id="aabc-max-option" class="aabc-group aabc-option aabc-tone--' . ( $failed ? 'warning' : ( $lit ? 'ember is-lit' : 'steel' ) ) . '"' . ( $lit ? ' aria-current="true"' : '' ) . '>';
@@ -1152,8 +1177,11 @@ class AABC_Admin_Page {
 		}
 		echo '</div><p>' . esc_html(
 			sprintf(
-				/* translators: %s: the site's domain, such as example.com */
-				__( 'Adds a second way in through your own domain: when a visitor cannot reach your subdomain, the script loads through %s instead.', 'antiadblockcore' ),
+				$domain_only
+					/* translators: %s: the site's domain, such as example.com */
+					? __( 'The script loads through %s, your own domain, with no subdomain and no DNS record.', 'antiadblockcore' )
+					/* translators: %s: the site's domain, such as example.com */
+					: __( 'Adds a second way in through your own domain: when a visitor cannot reach your subdomain, the script loads through %s instead.', 'antiadblockcore' ),
 				$domain
 			)
 		);
@@ -1165,7 +1193,9 @@ class AABC_Admin_Page {
 		$busy_on    = __( 'Turning on… up to a minute', 'antiadblockcore' );
 		$busy_check = __( 'Checking from outside… up to a minute', 'antiadblockcore' );
 		$check_btn  = self::lqbtn( __( 'Check again', 'antiadblockcore' ), 'refresh', array( 'tone' => $failed ? 'warning' : 'steel', 'on' => $failed, 'attrs' => array( 'data-aabc-action' => 'max', 'data-aabc-body' => wp_json_encode( array( 'action' => 'check' ) ), 'data-aabc-busy' => $busy_check ) ) );
-		$off_btn    = self::lqbtn( __( 'Back to Standard', 'antiadblockcore' ), 'undo', array( 'tone' => 'steel', 'attrs' => array( 'data-aabc-action' => 'max', 'data-aabc-body' => wp_json_encode( array( 'action' => 'disable' ) ), 'data-aabc-confirm' => __( 'Go back to Standard? The script keeps loading from your subdomain, without the second way in through your own domain.', 'antiadblockcore' ) ) ) );
+		$off_btn    = $domain_only
+			? self::lqbtn( __( 'Turn off', 'antiadblockcore' ), 'power', array( 'tone' => 'steel', 'attrs' => array( 'data-aabc-action' => 'max', 'data-aabc-body' => wp_json_encode( array( 'action' => 'disable' ) ), 'data-aabc-confirm' => __( 'Turn off Maximum detection? It is the only way this domain can load the script: detection stops on this site until you turn it on again.', 'antiadblockcore' ) ) ) )
+			: self::lqbtn( __( 'Back to Standard', 'antiadblockcore' ), 'undo', array( 'tone' => 'steel', 'attrs' => array( 'data-aabc-action' => 'max', 'data-aabc-body' => wp_json_encode( array( 'action' => 'disable' ) ), 'data-aabc-confirm' => __( 'Go back to Standard? The script keeps loading from your subdomain, without the second way in through your own domain.', 'antiadblockcore' ) ) ) );
 		$wait_hint  = '<p class="aabc-hint">' . esc_html__( 'It takes up to a minute: we check from outside that it works.', 'antiadblockcore' ) . '</p>';
 
 		if ( $other ) {
@@ -1276,6 +1306,9 @@ class AABC_Admin_Page {
 				if ( 'expired' === $d['error'] ) {
 					$title = __( 'The first-party subdomain expired', 'antiadblockcore' );
 					$body  = __( 'The DNS record was not created in time and the subdomain was released. Reserve it again in "Finish first-party delivery" at the top of this tab, create the CNAME record and the first-party code appears here.', 'antiadblockcore' );
+				} elseif ( $d['blocked'] && self::max_offered() ) {
+					$title = __( 'Turn on Maximum detection first', 'antiadblockcore' );
+					$body  = __( 'This domain cannot have a first-party subdomain, so the script is served through your own domain with Maximum detection. Turn it on in "Protection level": the code appears here as soon as it is active.', 'antiadblockcore' );
 				} elseif ( 'ERROR' === $d['status'] && 'cf_blocked' === $d['error'] ) {
 					$title = __( 'This domain cannot use first-party delivery through DNS', 'antiadblockcore' );
 					$body  = __( 'Contact support and we will offer you another way.', 'antiadblockcore' );
@@ -1292,6 +1325,10 @@ class AABC_Admin_Page {
 				$extra = $d['keep_third'] ? __( 'Meanwhile the third-party tag keeps serving on its own: you do not need to paste anything yet.', 'antiadblockcore' ) : '';
 				$goto  = 'aabc-fp';
 				$cta   = __( 'Go to the first-party steps', 'antiadblockcore' );
+				if ( $d['blocked'] && self::max_offered() ) {
+					$goto = 'aabc-max';
+					$cta  = __( 'Go to Protection level', 'antiadblockcore' );
+				}
 			} else {
 				$title = __( 'Your domain is not verified yet', 'antiadblockcore' );
 				$body  = __( 'The code is available once AntiAdBlock Core has verified that the domain is yours. The plugin does it for you; you can also check it now.', 'antiadblockcore' );
@@ -1777,6 +1814,11 @@ class AABC_Admin_Page {
 		if ( 'paused' === $eff && ! $d['retired'] ) {
 			return array( 'paused', __( 'Paused', 'antiadblockcore' ), 'warning', __( 'This site is paused in the dashboard (by hand, or because the account holds more sites than the plan allows), so the script is not served.', 'antiadblockcore' ) );
 		}
+		if ( $d['blocked'] && ! $d['domain_only'] && ! $d['keep_third'] ) {
+			return self::max_offered()
+				? array( 'setup', __( 'Setup pending', 'antiadblockcore' ), 'warning', __( 'This domain cannot have a first-party subdomain. Turn on Maximum detection in Configuration to serve the script through your own domain; until then, no script is served.', 'antiadblockcore' ) )
+				: array( 'setup', __( 'Setup pending', 'antiadblockcore' ), 'warning', __( 'This domain cannot use first-party delivery through DNS, so no script is served. Contact support and we will offer you another way.', 'antiadblockcore' ) );
+		}
 		if ( $d['fp_pending'] && ! $d['keep_third'] ) {
 			if ( 'expired' === $d['error'] ) {
 				return array( 'expired', __( 'Subdomain expired', 'antiadblockcore' ), 'warning', __( 'The DNS record was not created in time. Reserve the subdomain again below; until its record is active, no script is served.', 'antiadblockcore' ) );
@@ -2030,6 +2072,15 @@ class AABC_Admin_Page {
 		$error  = $d['error'];
 		$checked = $view && ! empty( $view['delivery']['checkedAt'] ) ? strtotime( (string) $view['delivery']['checkedAt'] ) : 0;
 
+		// 1.2.6: a domain that cannot have a subdomain is served through the domain itself, with Maximum detection.
+		if ( $d['blocked'] && ! $d['keep_third'] && self::max_offered() ) {
+			self::ags_open( 'aabc-fp', 'radio', __( 'Configuration', 'antiadblockcore' ), __( 'Serve the script through your domain', 'antiadblockcore' ), 'warning' );
+			echo '<p class="aabc-desc">' . esc_html__( 'This domain cannot have a first-party subdomain: our certificate provider does not accept it, and no DNS record will change that. Nothing is wrong on your side.', 'antiadblockcore' ) . '</p>';
+			echo '<p class="aabc-note aabc-note--warn">' . esc_html__( 'You can still protect this site: turn on Maximum detection and the script loads through your own domain, served by this plugin. Nothing to upload and no DNS record to create. Until then, no script is served.', 'antiadblockcore' ) . '</p>';
+			echo self::lqbtn( __( 'Go to Protection level', 'antiadblockcore' ), 'layers', array( 'on' => true, 'tone' => 'warning', 'attrs' => array( 'data-aabc-goto' => 'aabc-max' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- lqbtn() escapes.
+			self::ags_close();
+			return;
+		}
 		self::ags_open( 'aabc-fp', 'radio', __( 'Configuration', 'antiadblockcore' ), __( 'Finish first-party delivery', 'antiadblockcore' ), 'warning' );
 		echo '<p class="aabc-desc">' . esc_html__( 'With first-party delivery the script loads from a subdomain of your own site, so it stays first-party for ad blockers. It takes one DNS record at your domain provider.', 'antiadblockcore' ) . '</p>';
 		// The domain belongs to another account: no record will change that.
