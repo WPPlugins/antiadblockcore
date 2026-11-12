@@ -32,7 +32,7 @@ function aabc_uninstall_blog() {
 			)
 		);
 	}
-	foreach ( array( 'token', 'site', 'pending', 'settings', 'state', 'activated_at', 'notice_dismissed', 'max' ) as $key ) {
+	foreach ( array( 'token', 'site', 'pending', 'settings', 'state', 'activated_at', 'notice_dismissed', 'max', 'tag_version' ) as $key ) {
 		delete_option( 'antiadblock_core_' . $key );
 	}
 	delete_transient( 'antiadblock_core_site_view' );

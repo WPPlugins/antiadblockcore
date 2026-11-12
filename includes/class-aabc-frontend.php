@@ -155,6 +155,11 @@ class AABC_Frontend {
 			}
 			if ( ! $present ) {
 				$add .= ( ! empty( $this->fallback['inline'] ) ? self::inline_tag_html( array( 'data-aabc-inserted' => 'fallback' ) ) : self::tag_html( $this->fallback['tag'], array( 'data-aabc-inserted' => 'fallback' ) ) ) . "\n";
+				// 1.2.7: the subdomain tag with Maximum detection also gets its watchdog (the inline tag is the loader itself).
+				if ( empty( $this->fallback['inline'] ) ) {
+					$wd = self::watchdog_html( array( 'data-aabc-inserted' => 'fallback' ) );
+					$add .= '' !== $wd ? $wd . "\n" : '';
+				}
 				// A theme that skips wp_head() but runs wp_footer() would print the
 				// enqueued tag again at the bottom: it is already on the page.
 				if ( function_exists( 'wp_scripts' ) ) {
@@ -357,10 +362,13 @@ class AABC_Frontend {
 			$attrs = array(
 				'async'       => true,
 				'src'         => $url,
+				'id'          => self::HANDLE . '-js',
 				'crossorigin' => 'anonymous',
 				'onerror'     => $max,
 				'onload'      => AABC_Max::tag_onload(),
 			);
+			// 1.2.7: the watchdog goes with it (see AABC_Max::watchdog()).
+			return trim( wp_get_script_tag( $attrs ) ) . "\n" . trim( self::watchdog_html() );
 		} elseif ( $d['fp_active'] && $url !== $canonical ) {
 			$attrs = array(
 				'async'         => true,
@@ -428,6 +436,43 @@ class AABC_Frontend {
 			return;
 		}
 		wp_enqueue_script( self::HANDLE, $url, array(), null, array( 'strategy' => 'async', 'in_footer' => false ) ); // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.MissingVersion
+		// 1.2.7: with Maximum detection, the watchdog right after the head scripts (WordPress prints them at priority 9). Not attached to the tag
+		// with wp_add_inline_script(): an inline "after" script would make WordPress load the tag without async.
+		if ( '' !== self::max_onerror() ) {
+			add_action( 'wp_head', array( $this, 'print_watchdog' ), 10 );
+		}
+	}
+
+	/** 1.2.7: the Maximum detection watchdog (AABC_Max::watchdog()), once per page. */
+	public function print_watchdog() {
+		echo self::watchdog_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built by wp_get_inline_script_tag(); the code comes from AABC_Max::watchdog(), made only of this site's seed and domain.
+	}
+
+	/**
+	 * Markup of the watchdog, or '' when Maximum detection is off. Same optimizer opt-outs as the inline tag.
+	 *
+	 * @param array $extra Extra attributes.
+	 * @return string
+	 */
+	public static function watchdog_html( array $extra = array() ) {
+		if ( '' === self::max_onerror() ) {
+			return '';
+		}
+		$code = AABC_Max::watchdog();
+		if ( '' === $code ) {
+			return '';
+		}
+		$attrs = array_merge(
+			array(
+				'data-cfasync'     => 'false',
+				'data-no-optimize' => '1',
+				'data-no-defer'    => '1',
+				'data-no-minify'   => '1',
+				'nowprocket'       => true,
+			),
+			$extra
+		);
+		return wp_get_inline_script_tag( $code, $attrs );
 	}
 
 	/** crossorigin + Cloudflare Rocket Loader opt-out on our tag only; with Maximum detection, its fallback. */
@@ -540,7 +585,8 @@ class AABC_Frontend {
 			$hosts[] = $site['fpHost'];
 		}
 		// Domain-only delivery: the tag is an inline script; optimizers match inline code by a piece of its text.
-		if ( $site && AABC_Connector::delivery_of( $site )['domain_only'] ) {
+		// 1.2.7: with Maximum detection the watchdog is an inline script too (it carries the same loader).
+		if ( $site && ( AABC_Connector::delivery_of( $site )['domain_only'] || ! empty( $site['maxOn'] ) ) ) {
 			$frags[] = "getItem('_cfx')";
 		}
 		$append = function ( $list ) use ( $frags, $handle ) {

@@ -570,7 +570,9 @@ final class AABC_Max {
 		};
 		$dom = strtolower( $c['domain'] );
 		$re  = str_replace( '.', '[.]', $dom );
+		// 1.2.7: runs once per page, whichever starts it first (the tag's onerror/onload or the watchdog, see watchdog()).
 		return "(function(){try{if(+localStorage.getItem('_cfx')>Date.now())return}catch(e){}"
+			. 'if(window.__aabcL)return;window.__aabcL=1;'
 			. 'function H(s){var x=2166136261;for(var i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619)>>>0}return x}'
 			. "function X(s){return('0000000'+H(s).toString(16)).slice(-8)}"
 			. "var k='" . $c['seed'] . "',d=Math.floor(Date.now()/864e5),p=('00000'+H(k+':p:'+d).toString(36)).slice(-6).split('');"
@@ -585,6 +587,30 @@ final class AABC_Max {
 			// onerror) counts as failed too: the script sets window.__tlm as soon as it runs, and window.__tlx when the service
 			// stopped it on purpose (paused site, quota...), in which case no other address would serve it either.
 			. "function n(){if(i<u.length){var s=document.createElement('script');s.async=true;s.onerror=n;s.onload=function(){window.__tlm||window.__tlx||n()};s.src=u[i++];document.head.appendChild(s)}else{try{localStorage.setItem('_cfx',Date.now()+6e5)}catch(e){}}}n()})()";
+	}
+
+	/**
+	 * 1.2.7: a separate inline script, printed after the tag, that starts the same fallback when the tag's own script never
+	 * started: some ad blockers remove the tag's onerror/onload attributes before they can run, and the fallback would then
+	 * never start. It listens to the tag element itself (removing attributes does not remove listeners): when the tag fails
+	 * or loads without starting. It also checks at the page's load event (an async script always runs before it), and after
+	 * 6 seconds only if the tag has already finished or cannot be found, so a slow tag that is still loading is never doubled.
+	 * It does nothing when the script started (window.__tlm) or the service stopped it on purpose (window.__tlx); the loader
+	 * itself runs only once per page.
+	 *
+	 * @param string $tag_id Id of the tag element.
+	 * @return string JavaScript, or '' when Maximum detection is not set up.
+	 */
+	public static function watchdog( $tag_id = 'antiadblock-core-js' ) {
+		$loader = self::loader();
+		if ( '' === $loader || ! preg_match( '/^[a-z0-9-]{1,64}$/', $tag_id ) ) {
+			return '';
+		}
+		return "(function(){var d=0,e=document.getElementById('" . $tag_id . "'),f=!e;"
+			. 'function g(){if(d)return;d=1;if(window.__tlm||window.__tlx)return;' . $loader . '}'
+			. "function t(){f=1;setTimeout(g,50)}if(e){e.addEventListener('error',t);e.addEventListener('load',t)}"
+			. "if(document.readyState==='complete')setTimeout(g,500);else window.addEventListener('load',function(){setTimeout(g,500)});"
+			. 'setTimeout(function(){if(f)g()},6000)})()';
 	}
 
 	/**

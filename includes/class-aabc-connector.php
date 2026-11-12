@@ -1140,6 +1140,13 @@ class AABC_Connector {
 			$c->refresh_view( true );
 		}
 		self::ensure_autoload();
+		// 1.2.7: after an update that changes the tag's markup, cached pages would keep the old one until they expire.
+		if ( AABC_VERSION !== get_option( 'antiadblock_core_tag_version', '' ) ) {
+			if ( $c->is_connected() ) {
+				AABC_Frontend::purge_caches();
+			}
+			update_option( 'antiadblock_core_tag_version', AABC_VERSION, false );
+		}
 	}
 
 	/**
