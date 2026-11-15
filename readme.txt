@@ -4,7 +4,7 @@ Tags: anti adblock, adblock, ad blocker, adblock detector, ad recovery
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.7
+Stable tag: 1.2.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -161,6 +161,9 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 
 == Changelog ==
 
+= 1.2.8 =
+* Maximum detection on LiteSpeed servers: the visitor's real address and country are now read correctly. LiteSpeed trusts proxy headers from anyone by default, so the address could be wrong and, behind Cloudflare, the country was lost.
+
 = 1.2.7 =
 * Maximum detection: if an ad blocker strips the tag's fallback before it can run, a separate check starts it once the page has loaded, so the notice still shows.
 
@@ -221,6 +224,9 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 * The readme and the suggested privacy policy text describe the small first-party entry the script keeps in the visitor's browser.
 
 == Upgrade Notice ==
+
+= 1.2.8 =
+Maximum detection reads the visitor's real address and country on LiteSpeed servers.
 
 = 1.2.7 =
 Maximum detection keeps showing the notice when an ad blocker strips the tag's fallback.

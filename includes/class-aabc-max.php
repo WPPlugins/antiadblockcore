@@ -230,6 +230,22 @@ final class AABC_Max {
 	 */
 	private static function visitor() {
 		$remote = self::srv( 'REMOTE_ADDR' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated with filter_var.
+		// 1.2.8: LiteSpeed (OpenLiteSpeed and Enterprise) by default puts the address from CF-Connecting-IP or
+		// X-Forwarded-For in REMOTE_ADDR, whoever sends it, and keeps the real peer in PROXY_REMOTE_ADDR. That peer is used
+		// only when it is Cloudflare or private (the cases read below); behind another public CDN (QUIC.cloud, Sucuri...)
+		// REMOTE_ADDR stays as LiteSpeed set it, or every visitor would get the CDN node's address.
+		$peer = trim( self::srv( 'PROXY_REMOTE_ADDR' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated with filter_var.
+		if ( '' !== $peer && filter_var( $peer, FILTER_VALIDATE_IP ) ) {
+			$peer_ok = ! filter_var( $peer, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
+			foreach ( self::CF_RANGES as $range ) {
+				if ( ! $peer_ok && self::in_range( $peer, $range ) ) {
+					$peer_ok = true;
+				}
+			}
+			if ( $peer_ok ) {
+				$remote = $peer;
+			}
+		}
 		$cf     = false;
 		foreach ( self::CF_RANGES as $range ) {
 			if ( '' !== $remote && self::in_range( $remote, $range ) ) {
