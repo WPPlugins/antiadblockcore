@@ -434,6 +434,9 @@ class AABC_Connector {
 				// Only a flag from the service: the fallback code itself is built here (AABC_Max::loader()).
 				$site['maxOn']  = $mx && ! empty( $mx['onerror'] ) && isset( $mx['stack'] ) && 'wp' === $mx['stack'];
 				unset( $site['maxOnerror'] );
+				// 1.2.9: the markup shape the service asks for on this site (2 = custom, see AABC_Max::shape()); 0 = the usual one.
+				$was_shape        = isset( $site['maxShape'] ) ? (int) $site['maxShape'] : 0;
+				$site['maxShape'] = $site['maxOn'] && isset( $mx['shape'] ) && 2 === (int) $mx['shape'] ? 2 : 0;
 				if ( $mx ) {
 					$cfg = AABC_Max::config();
 					if ( ! isset( $mx['stack'] ) || 'wp' !== $mx['stack'] ) {
@@ -464,7 +467,7 @@ class AABC_Connector {
 				// The markup changed (delivery flipped, the domain has just been
 				// verified through DNS, or the tag starts or stops being served):
 				// cached pages still carry the old one.
-				if ( $was_revoked || $was_on !== $site['maxOn'] || $was_url !== $site['scriptUrl'] || $was_verified !== ! empty( $site['verifiedAt'] ) || $was_serving !== self::is_serving( $site ) ) {
+				if ( $was_revoked || $was_on !== $site['maxOn'] || $was_shape !== $site['maxShape'] || $was_url !== $site['scriptUrl'] || $was_verified !== ! empty( $site['verifiedAt'] ) || $was_serving !== self::is_serving( $site ) ) {
 					AABC_Frontend::purge_caches();
 				}
 			}

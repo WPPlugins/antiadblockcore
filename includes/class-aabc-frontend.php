@@ -277,6 +277,8 @@ class AABC_Frontend {
 			),
 			$extra
 		);
+		// wp_get_script_tag() runs the wp_script_attributes filter: script_attributes() adds the fallback (or, in shape 2, the
+		// site's own id) exactly as on the enqueued tag.
 		return wp_get_script_tag( $attrs );
 	}
 
@@ -357,7 +359,17 @@ class AABC_Frontend {
 			return '';
 		}
 		$max = self::max_onerror();
-		if ( $d['fp_active'] && $url !== $canonical && '' !== $max ) {
+		if ( $d['fp_active'] && $url !== $canonical && '' !== $max && 2 === AABC_Max::shape() ) {
+			// 1.2.9, shape 2: the same markup as the enqueued tag (see script_attributes() and watchdog_html()).
+			$attrs = array(
+				'async'        => true,
+				'src'          => $url,
+				'id'           => AABC_Max::tag_id(),
+				'crossorigin'  => 'anonymous',
+				'data-cfasync' => 'false',
+			);
+			return trim( wp_get_script_tag( $attrs ) ) . "\n" . trim( self::watchdog_html() );
+		} elseif ( $d['fp_active'] && $url !== $canonical && '' !== $max ) {
 			// Maximum detection: the fallback goes through this domain's daily addresses, not the service's domain.
 			$attrs = array(
 				'async'       => true,
@@ -458,6 +470,12 @@ class AABC_Frontend {
 		if ( '' === self::max_onerror() ) {
 			return '';
 		}
+		// 1.2.9, shape 2: the watchdog finds the tag by its own id and goes without optimizer attributes (the exclusions of the
+		// optimizers are added by its text, see register_cache_exclusions()), so neither its text nor its attributes say what it is.
+		if ( 2 === AABC_Max::shape() ) {
+			$code = AABC_Max::watchdog( AABC_Max::tag_id(), 2 );
+			return '' === $code ? '' : wp_get_inline_script_tag( $code, $extra );
+		}
 		$code = AABC_Max::watchdog();
 		if ( '' === $code ) {
 			return '';
@@ -481,7 +499,11 @@ class AABC_Frontend {
 			$attributes['crossorigin']  = 'anonymous';
 			$attributes['data-cfasync'] = 'false';
 			$onerror                    = self::max_onerror();
-			if ( '' !== $onerror ) {
+			if ( '' !== $onerror && 2 === AABC_Max::shape() ) {
+				// 1.2.9, shape 2: an id of this site instead of the handle's, and no onerror/onload (the watchdog listens to the
+				// element itself; a blocker that strips those attributes or removes the element by its id finds nothing).
+				$attributes['id'] = AABC_Max::tag_id();
+			} elseif ( '' !== $onerror ) {
 				$attributes['onerror'] = $onerror;
 				$attributes['onload']  = AABC_Max::tag_onload();
 			}
@@ -588,6 +610,10 @@ class AABC_Frontend {
 		// 1.2.7: with Maximum detection the watchdog is an inline script too (it carries the same loader).
 		if ( $site && ( AABC_Connector::delivery_of( $site )['domain_only'] || ! empty( $site['maxOn'] ) ) ) {
 			$frags[] = "getItem('_cfx')";
+			// 1.2.9, shape 2: the watchdog has no fixed text; this site's piece of it (its public seed) identifies it.
+			if ( 2 === AABC_Max::shape() ) {
+				$frags[] = AABC_Max::loader_marker();
+			}
 		}
 		$append = function ( $list ) use ( $frags, $handle ) {
 			$list = is_array( $list ) ? $list : array();

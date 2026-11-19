@@ -576,7 +576,7 @@ final class AABC_Max {
 	 *
 	 * @return string JavaScript for the tag's onerror attribute, or '' when Maximum detection is not set up.
 	 */
-	public static function loader() {
+	public static function loader( $shape = 0 ) {
 		$c = self::config();
 		if ( null === $c ) {
 			return '';
@@ -586,9 +586,15 @@ final class AABC_Max {
 		};
 		$dom = strtolower( $c['domain'] );
 		$re  = str_replace( '.', '[.]', $dom );
+		// 1.2.9: in shape 2 the names of the breaker key and the once-per-page flag come from this site's seed, and the script
+		// element is made with the prototype's method (nothing fixed for a blocker rule to match in the page's text).
+		$two  = 2 === $shape;
+		$key  = $two ? '_' . self::token( $c, 'k', 4 ) : '_cfx';
+		$flag = $two ? '_' . self::token( $c, 'g', 6 ) : '__aabcL';
+		$mk   = $two ? "Document.prototype.createElement.call(document,'script')" : "document.createElement('script')";
 		// 1.2.7: runs once per page, whichever starts it first (the tag's onerror/onload or the watchdog, see watchdog()).
-		return "(function(){try{if(+localStorage.getItem('_cfx')>Date.now())return}catch(e){}"
-			. 'if(window.__aabcL)return;window.__aabcL=1;'
+		return "(function(){try{if(+localStorage.getItem('" . $key . "')>Date.now())return}catch(e){}"
+			. 'if(window.' . $flag . ')return;window.' . $flag . '=1;'
 			. 'function H(s){var x=2166136261;for(var i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619)>>>0}return x}'
 			. "function X(s){return('0000000'+H(s).toString(16)).slice(-8)}"
 			. "var k='" . $c['seed'] . "',d=Math.floor(Date.now()/864e5),p=('00000'+H(k+':p:'+d).toString(36)).slice(-6).split('');"
@@ -602,7 +608,43 @@ final class AABC_Max {
 			// An address that loads but does not start the script (an empty file from a blocker's redirect rule fires no
 			// onerror) counts as failed too: the script sets window.__tlm as soon as it runs, and window.__tlx when the service
 			// stopped it on purpose (paused site, quota...), in which case no other address would serve it either.
-			. "function n(){if(i<u.length){var s=document.createElement('script');s.async=true;s.onerror=n;s.onload=function(){window.__tlm||window.__tlx||n()};s.src=u[i++];document.head.appendChild(s)}else{try{localStorage.setItem('_cfx',Date.now()+6e5)}catch(e){}}}n()})()";
+			. 'function n(){if(i<u.length){var s=' . $mk . ";s.async=true;s.onerror=n;s.onload=function(){window.__tlm||window.__tlx||n()};s.src=u[i++];document.head.appendChild(s)}else{try{localStorage.setItem('" . $key . "',Date.now()+6e5)}catch(e){}}}n()})()";
+	}
+
+	/**
+	 * 1.2.9: a short name for this site, from its public seed (the same on every page and every day).
+	 *
+	 * @param array  $c    Configuration.
+	 * @param string $what What the name is for.
+	 * @param int    $len  Hex characters.
+	 * @return string
+	 */
+	private static function token( array $c, $what, $len ) {
+		return substr( hash( 'sha256', 'aabc-shape|' . $what . '|' . $c['seed'] ), 0, $len );
+	}
+
+	/**
+	 * 1.2.9: the markup shape the service asked for on this site with Maximum detection on: 2 is a custom one, for sites whose
+	 * tag an ad blocker targets by name (see AABC_Frontend::script_attributes() and watchdog_html()); 0 is the usual one.
+	 *
+	 * @return int
+	 */
+	public static function shape() {
+		$site = AABC_Connector::instance()->site();
+		if ( ! $site || empty( $site['maxOn'] ) || empty( $site['maxShape'] ) || 2 !== (int) $site['maxShape'] ) {
+			return 0;
+		}
+		return null === self::config() ? 0 : 2;
+	}
+
+	/**
+	 * 1.2.9: id of the tag element in shape 2, from this site's seed (instead of the handle's). '' when not set up.
+	 *
+	 * @return string
+	 */
+	public static function tag_id() {
+		$c = self::config();
+		return null === $c ? '' : 'c' . self::token( $c, 'id', 7 ) . '-js';
 	}
 
 	/**
@@ -617,8 +659,8 @@ final class AABC_Max {
 	 * @param string $tag_id Id of the tag element.
 	 * @return string JavaScript, or '' when Maximum detection is not set up.
 	 */
-	public static function watchdog( $tag_id = 'antiadblock-core-js' ) {
-		$loader = self::loader();
+	public static function watchdog( $tag_id = 'antiadblock-core-js', $shape = 0 ) {
+		$loader = self::loader( $shape );
 		if ( '' === $loader || ! preg_match( '/^[a-z0-9-]{1,64}$/', $tag_id ) ) {
 			return '';
 		}

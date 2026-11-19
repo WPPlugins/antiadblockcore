@@ -4,7 +4,7 @@ Tags: anti adblock, adblock, ad blocker, adblock detector, ad recovery
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.8
+Stable tag: 1.2.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -161,6 +161,9 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 
 == Changelog ==
 
+= 1.2.9 =
+* Maximum detection: support for a custom tag format that AntiAdBlock Core can turn on for a specific site when an ad blocker targets its tag. Other sites keep the same tag.
+
 = 1.2.8 =
 * Maximum detection on LiteSpeed servers: the visitor's real address and country are now read correctly. LiteSpeed trusts proxy headers from anyone by default, so the address could be wrong and, behind Cloudflare, the country was lost.
 
@@ -224,6 +227,9 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 * The readme and the suggested privacy policy text describe the small first-party entry the script keeps in the visitor's browser.
 
 == Upgrade Notice ==
+
+= 1.2.9 =
+Maximum detection can use a custom tag format on sites that need one.
 
 = 1.2.8 =
 Maximum detection reads the visitor's real address and country on LiteSpeed servers.
