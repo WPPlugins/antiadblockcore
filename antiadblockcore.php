@@ -3,7 +3,7 @@
  * Plugin Name:       AntiAdBlockCore – AdBlock Recovery
  * Plugin URI:        https://antiadblockcore.com/wordpress-plugin
  * Description:       Recover lost ad revenue by detecting ad blockers and showing customizable anti-adblock messages on your WordPress site.
- * Version:           1.2.9
+ * Version:           1.2.10
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * Author:            AntiAdBlock Core
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'AABC_VERSION', '1.2.9' );
+define( 'AABC_VERSION', '1.2.10' );
 define( 'AABC_PLUGIN_FILE', __FILE__ );
 define( 'AABC_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'AABC_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

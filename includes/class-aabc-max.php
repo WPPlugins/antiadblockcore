@@ -608,7 +608,13 @@ final class AABC_Max {
 			// An address that loads but does not start the script (an empty file from a blocker's redirect rule fires no
 			// onerror) counts as failed too: the script sets window.__tlm as soon as it runs, and window.__tlx when the service
 			// stopped it on purpose (paused site, quota...), in which case no other address would serve it either.
-			. 'function n(){if(i<u.length){var s=' . $mk . ";s.async=true;s.onerror=n;s.onload=function(){window.__tlm||window.__tlx||n()};s.src=u[i++];document.head.appendChild(s)}else{try{localStorage.setItem('" . $key . "',Date.now()+6e5)}catch(e){}}}n()})()";
+			// 1.2.10: in shape 2 the script element gets listeners instead of onerror/onload (a blocker rule that disables timers
+			// whose code says "onerror" would also stop the watchdog that wraps this loader, see watchdog()).
+			. 'function n(){if(i<u.length){var s=' . $mk . ';s.async=true;'
+			. ( $two
+				? "s.addEventListener('error',n);s.addEventListener('load',function(){window.__tlm||window.__tlx||n()});"
+				: 's.onerror=n;s.onload=function(){window.__tlm||window.__tlx||n()};' )
+			. "s.src=u[i++];document.head.appendChild(s)}else{try{localStorage.setItem('" . $key . "',Date.now()+6e5)}catch(e){}}}n()})()";
 	}
 
 	/**
@@ -664,8 +670,18 @@ final class AABC_Max {
 		if ( '' === $loader || ! preg_match( '/^[a-z0-9-]{1,64}$/', $tag_id ) ) {
 			return '';
 		}
-		return "(function(){var d=0,e=document.getElementById('" . $tag_id . "'),f=!e;"
-			. 'function g(){if(d)return;d=1;if(window.__tlm||window.__tlx)return;' . $loader . '}'
+		$head = "(function(){var d=0,e=document.getElementById('" . $tag_id . "'),f=!e;"
+			. 'function g(){if(d)return;d=1;if(window.__tlm||window.__tlx)return;' . $loader . '}';
+		if ( 2 === $shape ) {
+			// 1.2.10: in shape 2 the timers get only the native resolve of a promise, never this code: a blocker rule that
+			// disables timers by the text of their function (no-setTimeout-if) has nothing to match.
+			return $head
+				. 'function T(m,c){new Promise(function(r){setTimeout(r,m)}).then(c)}'
+				. "function t(){f=1;T(50,g)}if(e){e.addEventListener('error',t);e.addEventListener('load',t)}"
+				. "if(document.readyState==='complete')T(500,g);else window.addEventListener('load',function(){T(500,g)});"
+				. 'T(6e3,function(){if(f)g()})})()';
+		}
+		return $head
 			. "function t(){f=1;setTimeout(g,50)}if(e){e.addEventListener('error',t);e.addEventListener('load',t)}"
 			. "if(document.readyState==='complete')setTimeout(g,500);else window.addEventListener('load',function(){setTimeout(g,500)});"
 			. 'setTimeout(function(){if(f)g()},6000)})()';
