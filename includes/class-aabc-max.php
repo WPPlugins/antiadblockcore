@@ -675,8 +675,15 @@ final class AABC_Max {
 		if ( 2 === $shape ) {
 			// 1.2.10: in shape 2 the timers get only the native resolve of a promise, never this code: a blocker rule that
 			// disables timers by the text of their function (no-setTimeout-if) has nothing to match.
+			// 1.2.11: a blocker rule now disables every timer whose function is native ("[native code]"), so each wait is a
+			// race of three clocks that start the callback once, whichever ends first: a timeout signal (not setTimeout), an
+			// empty Web Animation of that length (the animation clock) and the timer as before. Handlers are set as
+			// properties (onabort, onfinish), not with addEventListener. Any of them missing or disabled: the others still run.
 			return $head
-				. 'function T(m,c){new Promise(function(r){setTimeout(r,m)}).then(c)}'
+				. 'function T(m,c){var o=0;function k(){if(!o){o=1;c()}}'
+				. 'try{AbortSignal.timeout(m).onabort=k}catch(x){}'
+				. 'try{var a=new Animation(new KeyframeEffect(null,null,m),document.timeline);a.onfinish=k;a.play()}catch(x){}'
+				. 'new Promise(function(r){setTimeout(r,m)}).then(k)}'
 				. "function t(){f=1;T(50,g)}if(e){e.addEventListener('error',t);e.addEventListener('load',t)}"
 				. "if(document.readyState==='complete')T(500,g);else window.addEventListener('load',function(){T(500,g)});"
 				. 'T(6e3,function(){if(f)g()})})()';
