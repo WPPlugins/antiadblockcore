@@ -4,7 +4,7 @@ Tags: anti adblock, adblock, ad blocker, adblock detector, ad recovery
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.11
+Stable tag: 1.2.12
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -161,6 +161,9 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 
 == Changelog ==
 
+= 1.2.12 =
+* Maximum detection: on sites with the custom tag format, the fallback that starts the script when its tag is blocked is written differently every day, so an ad blocker rule that removes it by a piece of its text stops matching it.
+
 = 1.2.11 =
 * Maximum detection: on sites with the custom tag format, the fallback that starts the script when its tag is blocked no longer depends on a single kind of timer, so an ad blocker rule that disables them does not stop it.
 
@@ -233,6 +236,9 @@ Yes. Disconnect in the plugin settings and the script stops right away. If you d
 * The readme and the suggested privacy policy text describe the small first-party entry the script keeps in the visitor's browser.
 
 == Upgrade Notice ==
+
+= 1.2.12 =
+Maximum detection: the fallback on sites with the custom tag format works again under a new ad blocker rule.
 
 = 1.2.11 =
 Maximum detection: the fallback on sites with the custom tag format keeps working under a new ad blocker rule.

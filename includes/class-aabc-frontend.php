@@ -610,9 +610,12 @@ class AABC_Frontend {
 		// 1.2.7: with Maximum detection the watchdog is an inline script too (it carries the same loader).
 		if ( $site && ( AABC_Connector::delivery_of( $site )['domain_only'] || ! empty( $site['maxOn'] ) ) ) {
 			$frags[] = "getItem('_cfx')";
-			// 1.2.9, shape 2: the watchdog has no fixed text; this site's piece of it (its public seed) identifies it.
+			// 1.2.9, shape 2: the watchdog has no fixed text; this site's piece of it identifies it. 1.2.12: its text changes
+			// every day (not even the seed is written plainly): the anchors of yesterday, today and tomorrow identify it.
 			if ( 2 === AABC_Max::shape() ) {
-				$frags[] = AABC_Max::loader_marker();
+				foreach ( AABC_Max::anchors() as $anchor ) {
+					$frags[] = $anchor;
+				}
 			}
 		}
 		$append = function ( $list ) use ( $frags, $handle ) {

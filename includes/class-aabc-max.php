@@ -670,6 +670,10 @@ final class AABC_Max {
 		if ( '' === $loader || ! preg_match( '/^[a-z0-9-]{1,64}$/', $tag_id ) ) {
 			return '';
 		}
+		if ( 2 === $shape ) {
+			// 1.2.12: see watchdog2(). The code below is the same logic, kept as its reference (1.2.11).
+			return self::watchdog2( self::config(), $tag_id, self::today() );
+		}
 		$head = "(function(){var d=0,e=document.getElementById('" . $tag_id . "'),f=!e;"
 			. 'function g(){if(d)return;d=1;if(window.__tlm||window.__tlx)return;' . $loader . '}';
 		if ( 2 === $shape ) {
@@ -692,6 +696,297 @@ final class AABC_Max {
 			. "function t(){f=1;setTimeout(g,50)}if(e){e.addEventListener('error',t);e.addEventListener('load',t)}"
 			. "if(document.readyState==='complete')setTimeout(g,500);else window.addEventListener('load',function(){setTimeout(g,500)});"
 			. 'setTimeout(function(){if(f)g()},6000)})()';
+	}
+
+	// ── 1.2.12: the shape 2 watchdog, written differently every day ──────────
+	//
+	// Ad blocker lists removed the shape 2 watchdog by a piece of its text (remove-node-text). Its logic stays the same
+	// (watchdog() and loader() with shape 2 above are the reference), but its text is written anew each UTC day and for each
+	// site: random names, strings split and spelled with escapes at random, numbers as small sums, every property and global
+	// read by its (spelled) name, and functions in random order. Nothing in it is the same from one day to the next, not even
+	// this site's seed, so a rule written against one day's text no longer matches the next day. The same site and day always
+	// give the same text (page caches keep working); the optimizer exclusions find it by its day's anchor (anchors()).
+
+	/** Random stream of watchdog2() (deterministic per site and day). */
+	private static $rk = '';
+	private static $rs = '';
+	private static $rp = 0;
+	private static $rc = 0;
+
+	/**
+	 * An integer in [0, $n) from the stream.
+	 *
+	 * @param int $n Upper bound (at most 2^24).
+	 * @return int
+	 */
+	private static function rn( $n ) {
+		if ( self::$rp + 3 > strlen( self::$rs ) ) {
+			self::$rs = hash( 'sha256', self::$rk . '|' . ( self::$rc++ ), true );
+			self::$rp = 0;
+		}
+		$v         = ( ord( self::$rs[ self::$rp ] ) << 16 ) | ( ord( self::$rs[ self::$rp + 1 ] ) << 8 ) | ord( self::$rs[ self::$rp + 2 ] );
+		self::$rp += 3;
+		return $n > 0 ? $v % $n : 0;
+	}
+
+	/**
+	 * A JavaScript string expression with the value $t: split at random, each piece in random quotes, each character as is
+	 * or as a \x / \u escape.
+	 *
+	 * @param string $t ASCII text.
+	 * @return string
+	 */
+	private static function js_s( $t ) {
+		if ( '' === $t ) {
+			return 0 === self::rn( 2 ) ? "''" : '""';
+		}
+		$parts = array();
+		$cur   = '';
+		$run   = 0;
+		$n     = strlen( $t );
+		for ( $i = 0; $i < $n; $i++ ) {
+			$ch = $t[ $i ];
+			$o  = ord( $ch );
+			$r  = self::rn( 100 );
+			// Never more than two characters in a row as they are: no piece of three is ever written plainly.
+			if ( $r < 45 && $run < 2 && preg_match( '/^[A-Za-z0-9 ._:\/?=-]$/', $ch ) ) {
+				$cur .= $ch;
+				++$run;
+			} elseif ( $r < 75 ) {
+				$cur .= '\\x' . ( self::rn( 2 ) ? sprintf( '%02x', $o ) : sprintf( '%02X', $o ) );
+				$run  = 0;
+			} else {
+				$cur .= '\\u' . ( self::rn( 2 ) ? sprintf( '%04x', $o ) : sprintf( '%04X', $o ) );
+				$run  = 0;
+			}
+			if ( $i < $n - 1 && 0 === self::rn( 5 ) ) {
+				$parts[] = $cur;
+				$cur     = '';
+				$run     = 0;
+			}
+		}
+		$parts[] = $cur;
+		$out     = array();
+		foreach ( $parts as $p ) {
+			$q     = self::rn( 2 ) ? "'" : '"';
+			$out[] = $q . $p . $q;
+		}
+		return 1 === count( $out ) ? $out[0] : '(' . implode( '+', $out ) . ')';
+	}
+
+	/**
+	 * A JavaScript number expression with the value $v (0 <= $v < 2^32).
+	 *
+	 * @param int $v Value.
+	 * @return string
+	 */
+	private static function js_n( $v ) {
+		$lit = function ( $x ) {
+			return self::rn( 3 ) ? (string) $x : ( self::rn( 2 ) ? '0x' . dechex( $x ) : '0X' . strtoupper( dechex( $x ) ) );
+		};
+		// A number of 100 or more is never written as itself: always as a sum, a difference or an xor of random parts.
+		switch ( $v < 100 ? self::rn( 4 ) : 1 + self::rn( 3 ) ) {
+			case 0:
+				return $lit( $v );
+			case 1:
+				$a = self::rn( min( $v, 16777215 ) + 1 );
+				return '(' . $lit( $a ) . '+' . $lit( $v - $a ) . ')';
+			case 2:
+				$a = self::rn( 4096 ) + 1;
+				return '(' . $lit( $v + $a ) . '-' . $lit( $a ) . ')';
+			default:
+				$a = self::rn( 30 ) + 2;
+				return '((' . $lit( $v ^ $a ) . '^' . $lit( $a ) . ')>>>' . $lit( 0 ) . ')';
+		}
+	}
+
+	/**
+	 * Random distinct identifiers for the given names (2-3 characters; never a keyword).
+	 *
+	 * @param string[] $names Names to map.
+	 * @param string[] $taken Identifiers already in use.
+	 * @return array<string,string>
+	 */
+	private static function js_names( array $names, array $taken ) {
+		$first = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_';
+		$rest  = $first . '0123456789';
+		$bad   = array( 'do', 'if', 'in', 'for', 'let', 'new', 'try', 'var', 'NaN' );
+		$out   = array();
+		foreach ( $names as $nm ) {
+			do {
+				$id = $first[ self::rn( strlen( $first ) ) ];
+				$l  = 1 + self::rn( 2 );
+				for ( $i = 0; $i < $l; $i++ ) {
+					$id .= $rest[ self::rn( strlen( $rest ) ) ];
+				}
+			} while ( in_array( $id, $bad, true ) || in_array( $id, $taken, true ) || in_array( $id, $out, true ) );
+			$out[ $nm ] = $id;
+		}
+		return $out;
+	}
+
+	/**
+	 * The list in random order.
+	 *
+	 * @param array $a List.
+	 * @return array
+	 */
+	private static function js_shuffle( array $a ) {
+		for ( $i = count( $a ) - 1; $i > 0; $i-- ) {
+			$j       = self::rn( $i + 1 );
+			$t       = $a[ $i ];
+			$a[ $i ] = $a[ $j ];
+			$a[ $j ] = $t;
+		}
+		return $a;
+	}
+
+	/**
+	 * The anchor of a day's shape 2 watchdog: one of its identifiers (8 letters), unique to this site and day.
+	 *
+	 * @param string $seed Site seed.
+	 * @param int    $day  UTC day number.
+	 * @return string
+	 */
+	private static function anchor( $seed, $day ) {
+		$h = hash( 'sha256', 'aabc-wd2-anchor|' . $seed . '|' . $day, true );
+		$a = '';
+		for ( $i = 0; $i < 8; $i++ ) {
+			$a .= chr( 97 + ord( $h[ $i ] ) % 26 );
+		}
+		// Never one of the 8-letter reserved words.
+		return in_array( $a, array( 'abstract', 'continue', 'debugger', 'function', 'volatile' ), true ) ? 'z' . substr( $a, 1 ) : $a;
+	}
+
+	/**
+	 * 1.2.12: the anchors of the shape 2 watchdog for yesterday, today and tomorrow (a cached page may carry any of them),
+	 * for the optimizer exclusions. Empty when Maximum detection is not set up.
+	 *
+	 * @return string[]
+	 */
+	public static function anchors() {
+		$c = self::config();
+		if ( null === $c ) {
+			return array();
+		}
+		$d = self::today();
+		return array( self::anchor( $c['seed'], $d - 1 ), self::anchor( $c['seed'], $d ), self::anchor( $c['seed'], $d + 1 ) );
+	}
+
+	/**
+	 * 1.2.12: the shape 2 watchdog with its loader, as written on that day (same logic as watchdog() with shape 2).
+	 *
+	 * @param array|null $c      Configuration.
+	 * @param string     $tag_id Id of the tag element (already validated).
+	 * @param int        $day    UTC day number.
+	 * @return string JavaScript, or '' when Maximum detection is not set up.
+	 */
+	public static function watchdog2( $c, $tag_id, $day ) {
+		if ( ! is_array( $c ) || empty( $c['seed'] ) || empty( $c['domain'] ) ) {
+			return '';
+		}
+		self::$rk = 'aabc-wd2|' . $c['seed'] . '|' . (int) $day;
+		self::$rs = '';
+		self::$rp = 0;
+		self::$rc = 0;
+		$anchor   = self::anchor( $c['seed'], (int) $day );
+		$v        = self::js_names( array( 'e', 'f', 'g', 'T', 't', 'm', 'c', 'o', 'k', 'a', 'x1', 'x2', 'R', 'y1', 'y2', 'H', 'X', 'sh', 'sx', 'x', 'i1', 'k2', 'd2', 'p', 'j', 'h', 'v', 'w', 'cc', 'b', 'u', 'i', 'n', 's2', 'q' ), array( $anchor ) );
+		$d        = $anchor;
+		$s        = function ( $t ) {
+			return self::js_s( $t );
+		};
+		$n        = function ( $x ) {
+			return self::js_n( $x );
+		};
+		$p        = function ( $t ) {
+			return '[' . self::js_s( $t ) . ']';
+		};
+		$g        = function ( $t ) {
+			return ( self::rn( 2 ) ? 'window' : 'self' ) . '[' . self::js_s( $t ) . ']';
+		};
+		// Nothing (mostly), a space or a new line between statements.
+		$w        = function () {
+			$r = self::rn( 10 );
+			return $r < 6 ? '' : ( $r < 8 ? ' ' : "\n" );
+		};
+		// A function that runs at once, in one of four spellings.
+		$run      = function ( $body ) {
+			switch ( self::rn( 4 ) ) {
+				case 0:
+					return '(function(){' . $body . '})()';
+				case 1:
+					return '(function(){' . $body . '}())';
+				case 2:
+					return '!function(){' . $body . '}()';
+				default:
+					return 'void function(){' . $body . '}()';
+			}
+		};
+		$dom      = strtolower( $c['domain'] );
+		$key      = '_' . self::token( $c, 'k', 4 );
+		$flag     = '_' . self::token( $c, 'g', 6 );
+		$hs       = function ( $what ) use ( $v, $s ) {
+			return $v['H'] . '(' . $v['k2'] . '+' . $s( ':' . $what . ':' ) . '+' . $v['d2'] . ')';
+		};
+		$arr      = function ( array $a ) use ( $s ) {
+			return '[' . implode( ',', array_map( $s, $a ) ) . ']';
+		};
+		$started  = $g( '__tlm' ) . '||' . $g( '__tlx' );
+
+		// The loader (loader() with shape 2).
+		$fh   = 'function ' . $v['H'] . '(' . $v['sh'] . '){var ' . $v['x'] . '=' . $n( 2166136261 ) . ';for(var ' . $v['i1'] . '=' . $n( 0 ) . ';'
+			. $v['i1'] . '<' . $v['sh'] . $p( 'length' ) . ';' . $v['i1'] . '++){' . $v['x'] . '^=' . $v['sh'] . $p( 'charCodeAt' ) . '(' . $v['i1'] . ');'
+			. $w() . $v['x'] . '=' . $g( 'Math' ) . $p( 'imul' ) . '(' . $v['x'] . ',' . $n( 16777619 ) . ')>>>' . $n( 0 ) . '}return ' . $v['x'] . '}';
+		$fx   = 'function ' . $v['X'] . '(' . $v['sx'] . '){return(' . $s( '0000000' ) . '+' . $v['H'] . '(' . $v['sx'] . ')' . $p( 'toString' ) . '(' . $n( 16 ) . '))'
+			. $p( 'slice' ) . '(-' . $n( 8 ) . ')}';
+		$vars = 'var ' . $v['k2'] . '=' . $s( $c['seed'] ) . ',' . $v['d2'] . '=' . $g( 'Math' ) . $p( 'floor' ) . '(' . $g( 'Date' ) . $p( 'now' ) . '()/' . $n( self::DAY_MS ) . '),'
+			. $v['p'] . '=(' . $s( '00000' ) . '+' . $hs( 'p' ) . $p( 'toString' ) . '(' . $n( 36 ) . '))' . $p( 'slice' ) . '(-' . $n( 6 ) . ')' . $p( 'split' ) . "('');"
+			. $v['p'] . '[' . $n( 1 ) . ']=' . $hs( 'q' ) . '%' . $n( 10 ) . ';' . $v['p'] . '[' . $n( 4 ) . ']=' . $hs( 'r' ) . '%' . $n( 10 ) . ';'
+			. 'var ' . $v['j'] . '=' . $hs( 'n' ) . ',' . $v['h'] . '=' . $v['X'] . '(' . $v['k2'] . '+' . $s( ':a:' ) . '+' . $v['d2'] . ')+' . $v['X'] . '(' . $v['k2'] . '+' . $s( ':b:' ) . '+' . $v['d2'] . '),'
+			. $v['v'] . '=[' . $hs( 'v' ) . '%' . $n( 9 ) . '+' . $n( 1 ) . ',' . $hs( 'w' ) . '%' . $n( 10 ) . ',' . $hs( 'x' ) . '%' . $n( 10 ) . ']' . $p( 'join' ) . '(' . $s( '.' ) . '),'
+			. $v['w'] . '=' . $arr( array( 'app', 'main', 'core', 'site', 'theme', 'common', 'vendor', 'lib' ) ) . ','
+			. $v['cc'] . '=' . $arr( array( 'Bundle', 'Main', 'App', 'Core', 'Common', 'Index' ) ) . ','
+			. $v['q'] . '=' . $g( 'location' ) . $p( 'host' ) . ','
+			. $v['b'] . '=' . $s( 'https://' ) . '+(' . $v['q'] . '==' . $s( $dom ) . '||' . $v['q'] . '==' . $s( 'www.' . $dom ) . '?' . $v['q'] . ':' . $s( $dom ) . ')+' . $s( '/' ) . '+'
+			. $v['p'] . $p( 'join' ) . "('')+" . $s( '/' ) . ','
+			. $v['u'] . '=['
+			. $v['b'] . '+' . $arr( array( '', 'app.', 'main.', 'bundle.', 'chunk.', 'vendor.', 'runtime.', 'index.', 'polyfill.', 'client.' ) ) . '[' . $v['j'] . '%' . $n( 10 ) . ']+' . $v['h'] . '+' . $s( '.js?ver=' ) . '+' . $v['v'] . ','
+			. $v['b'] . '+' . $v['w'] . '[' . $v['j'] . '%' . $n( 8 ) . ']+' . $s( '-' ) . '+' . $v['h'] . '+' . $s( '.min.js?ver=' ) . '+' . $v['v'] . ','
+			. $v['b'] . '+' . $v['h'] . '+' . $s( '_' ) . '+' . $v['cc'] . '[' . $v['j'] . '%' . $n( 6 ) . ']+' . $s( '.js?version=' ) . '+' . $v['v'] . ','
+			. $v['b'] . '+' . $v['w'] . '[(' . $v['j'] . '>>>' . $n( 4 ) . ')%' . $n( 8 ) . ']+' . $s( '.' ) . '+' . $v['h'] . '+' . $s( '.mjs?src=/cdn-cgi/' ) . '+' . $v['v'] . ','
+			. $v['b'] . '+' . $v['h'] . '+' . $s( '?ver=' ) . '+' . $v['v'] . '],' . $v['i'] . '=' . $n( 0 ) . ';';
+		$fn   = 'function ' . $v['n'] . '(){if(' . $v['i'] . '<' . $v['u'] . $p( 'length' ) . '){var ' . $v['s2'] . '=' . $g( 'Document' ) . $p( 'prototype' ) . $p( 'createElement' ) . $p( 'call' )
+			. '(document,' . $s( 'script' ) . ');' . $v['s2'] . $p( 'async' ) . '=!' . $n( 0 ) . ';'
+			. $v['s2'] . $p( 'addEventListener' ) . '(' . $s( 'error' ) . ',' . $v['n'] . ');'
+			. $v['s2'] . $p( 'addEventListener' ) . '(' . $s( 'load' ) . ',function(){' . $started . '||' . $v['n'] . '()});'
+			. $v['s2'] . $p( 'src' ) . '=' . $v['u'] . '[' . $v['i'] . '++];document' . $p( 'head' ) . $p( 'appendChild' ) . '(' . $v['s2'] . ')}'
+			. 'else{try{' . $g( 'localStorage' ) . $p( 'setItem' ) . '(' . $s( $key ) . ',' . $g( 'Date' ) . $p( 'now' ) . '()+' . $n( 600000 ) . ')}catch(' . $v['y2'] . '){}}}';
+		$ld   = $run(
+			$w() . 'try{if(+' . $g( 'localStorage' ) . $p( 'getItem' ) . '(' . $s( $key ) . ')>' . $g( 'Date' ) . $p( 'now' ) . '())return}catch(' . $v['y1'] . '){}' . $w()
+			. 'if(' . $g( $flag ) . ')return;' . $w() . $g( $flag ) . '=' . $n( 1 ) . ';' . $w()
+			. implode( $w(), self::js_shuffle( array( $fh, $fx, $vars, $fn ) ) ) . $w() . $v['n'] . '()'
+		);
+
+		// The watchdog (watchdog() with shape 2).
+		$clocks = self::js_shuffle(
+			array(
+				'try{' . $g( 'AbortSignal' ) . $p( 'timeout' ) . '(' . $v['m'] . ')' . $p( 'onabort' ) . '=' . $v['k'] . '}catch(' . $v['x1'] . '){}',
+				'try{var ' . $v['a'] . '=new(' . $g( 'Animation' ) . ')(new(' . $g( 'KeyframeEffect' ) . ')(null,null,' . $v['m'] . '),document' . $p( 'timeline' ) . ');'
+					. $v['a'] . $p( 'onfinish' ) . '=' . $v['k'] . ';' . $v['a'] . $p( 'play' ) . '()}catch(' . $v['x2'] . '){}',
+				'new(' . $g( 'Promise' ) . ')(function(' . $v['R'] . '){' . $g( 'setTimeout' ) . '(' . $v['R'] . ',' . $v['m'] . ')})' . $p( 'then' ) . '(' . $v['k'] . ');',
+			)
+		);
+		$fg     = 'function ' . $v['g'] . '(){' . $w() . 'if(' . $d . ')return;' . $w() . $d . '=' . $n( 1 ) . ';' . $w() . 'if(' . $started . ')return;' . $w() . $ld . '}';
+		$ft     = 'function ' . $v['T'] . '(' . $v['m'] . ',' . $v['c'] . '){var ' . $v['o'] . '=' . $n( 0 ) . ';function ' . $v['k'] . '(){if(!' . $v['o'] . '){' . $v['o'] . '=' . $n( 1 ) . ';' . $v['c'] . '()}}'
+			. $w() . implode( $w(), $clocks ) . '}';
+		$ft2    = 'function ' . $v['t'] . '(){' . $v['f'] . '=' . $n( 1 ) . ';' . $v['T'] . '(' . $n( 50 ) . ',' . $v['g'] . ')}';
+		return $run(
+			$w() . 'var ' . $d . '=' . $n( 0 ) . ',' . $v['e'] . '=document' . $p( 'getElementById' ) . '(' . $s( $tag_id ) . '),' . $v['f'] . '=!' . $v['e'] . ';' . $w()
+			. implode( $w(), self::js_shuffle( array( $fg, $ft, $ft2 ) ) ) . $w()
+			. 'if(' . $v['e'] . '){' . $v['e'] . $p( 'addEventListener' ) . '(' . $s( 'error' ) . ',' . $v['t'] . ');' . $v['e'] . $p( 'addEventListener' ) . '(' . $s( 'load' ) . ',' . $v['t'] . ')}'
+			. $w() . 'if(document' . $p( 'readyState' ) . '==' . $s( 'complete' ) . ')' . $v['T'] . '(' . $n( 500 ) . ',' . $v['g'] . ');else ' . $g( 'addEventListener' ) . '(' . $s( 'load' ) . ',function(){' . $v['T'] . '(' . $n( 500 ) . ',' . $v['g'] . ')});'
+			. $w() . $v['T'] . '(' . $n( 6000 ) . ',function(){if(' . $v['f'] . ')' . $v['g'] . '()})' . $w()
+		);
 	}
 
 	/**
