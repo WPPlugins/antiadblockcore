@@ -562,6 +562,12 @@ final class AABC_Max {
 			$res['lines']     = 0;
 		} elseif ( 'remove' === $cmd['a'] ) {
 			$res['removed'] = false;
+		} elseif ( 'refresh' === $cmd['a'] ) {
+			// 1.2.13: the service changed something of this site (the watchdog's style): fetch the site now instead of at the
+			// next hourly refresh. refresh_view() purges the page caches when the markup changes.
+			$res['refreshed'] = null !== AABC_Connector::instance()->refresh_view( true );
+			$st               = self::style();
+			$res['salt']      = $st ? substr( $st['salt'], 0, 8 ) : '';
 		} elseif ( 'ping' !== $cmd['a'] ) {
 			$res['ok']  = false;
 			$res['why'] = 'unknown_action';
@@ -650,7 +656,12 @@ final class AABC_Max {
 	 */
 	public static function tag_id() {
 		$c = self::config();
-		return null === $c ? '' : 'c' . self::token( $c, 'id', 7 ) . '-js';
+		if ( null === $c ) {
+			return '';
+		}
+		// 1.2.13: with a style from the service (shape 2), its salt changes the id too (see style()).
+		$st = 2 === self::shape() ? self::style() : null;
+		return 'c' . ( $st ? substr( hash( 'sha256', 'aabc-shape|id|' . $c['seed'] . '|' . $st['salt'] ), 0, 7 ) : self::token( $c, 'id', 7 ) ) . '-js';
 	}
 
 	/**
@@ -672,7 +683,7 @@ final class AABC_Max {
 		}
 		if ( 2 === $shape ) {
 			// 1.2.12: see watchdog2(). The code below is the same logic, kept as its reference (1.2.11).
-			return self::watchdog2( self::config(), $tag_id, self::today() );
+			return self::watchdog2( self::config(), $tag_id, self::today(), self::style() );
 		}
 		$head = "(function(){var d=0,e=document.getElementById('" . $tag_id . "'),f=!e;"
 			. 'function g(){if(d)return;d=1;if(window.__tlm||window.__tlx)return;' . $loader . '}';
@@ -706,6 +717,98 @@ final class AABC_Max {
 	// read by its (spelled) name, and functions in random order. Nothing in it is the same from one day to the next, not even
 	// this site's seed, so a rule written against one day's text no longer matches the next day. The same site and day always
 	// give the same text (page caches keep working); the optimizer exclusions find it by its day's anchor (anchors()).
+
+	/**
+	 * 1.2.13: how watchdog2() writes, when the service sends no style: the 1.2.12 values (same text, byte for byte).
+	 * lit: % of characters written as they are; split: one cut every N characters on average; run: at most that many plain
+	 * characters in a row; glob: words for the global object; iife: spellings of a function that runs at once (0-3); ws:
+	 * out of 10, below the first value nothing between statements, below the second a space, else a new line; name: extra
+	 * characters of a name after the first (min, max); pad: harmless statements added to vary the structure.
+	 */
+	const STYLE_DEFAULT = array(
+		'salt'  => '',
+		'lit'   => 45,
+		'split' => 5,
+		'run'   => 2,
+		'glob'  => array( 'self', 'window' ),
+		'iife'  => array( 0, 1, 2, 3 ),
+		'ws'    => array( 6, 8 ),
+		'name'  => array( 1, 2 ),
+		'pad'   => 0,
+	);
+
+	/** Style in use while watchdog2() writes. */
+	private static $st = self::STYLE_DEFAULT;
+
+	/**
+	 * 1.2.13: a style sent by the service (data only, never code), checked against closed ranges. Anything out of place
+	 * and the whole style is dropped (null: the default writing). The same ranges as lib/max-style.ts in the service.
+	 *
+	 * @param mixed $raw Style from the service.
+	 * @return array|null
+	 */
+	public static function normalize_style( $raw ) {
+		if ( ! is_array( $raw ) || ! isset( $raw['salt'], $raw['lit'], $raw['split'], $raw['run'], $raw['glob'], $raw['iife'], $raw['ws'], $raw['name'], $raw['pad'] ) ) {
+			return null;
+		}
+		$int = static function ( $x, $lo, $hi ) {
+			return is_int( $x ) && $x >= $lo && $x <= $hi;
+		};
+		$salt = $raw['salt'];
+		if ( ! is_string( $salt ) || ! preg_match( '/^[0-9a-f]{16,32}$/D', $salt ) ) {
+			return null;
+		}
+		if ( ! $int( $raw['lit'], 20, 60 ) || ! $int( $raw['split'], 3, 12 ) || ! $int( $raw['run'], 1, 2 ) || ! $int( $raw['pad'], 0, 6 ) ) {
+			return null;
+		}
+		$glob = $raw['glob'];
+		if ( ! is_array( $glob ) || array() === $glob || count( $glob ) > 2 || count( array_unique( $glob ) ) !== count( $glob ) ) {
+			return null;
+		}
+		foreach ( $glob as $x ) {
+			if ( 'self' !== $x && 'window' !== $x ) {
+				return null;
+			}
+		}
+		$iife = $raw['iife'];
+		if ( ! is_array( $iife ) || array() === $iife || count( $iife ) > 4 || count( array_unique( $iife ) ) !== count( $iife ) ) {
+			return null;
+		}
+		foreach ( $iife as $x ) {
+			if ( ! $int( $x, 0, 3 ) ) {
+				return null;
+			}
+		}
+		$ws = $raw['ws'];
+		if ( ! is_array( $ws ) || 2 !== count( $ws ) || ! isset( $ws[0], $ws[1] ) || ! $int( $ws[0], 4, 9 ) || ! $int( $ws[1], $ws[0], 9 ) ) {
+			return null;
+		}
+		$name = $raw['name'];
+		if ( ! is_array( $name ) || 2 !== count( $name ) || ! isset( $name[0], $name[1] ) || ! $int( $name[0], 1, 3 ) || ! $int( $name[1], $name[0], 4 ) ) {
+			return null;
+		}
+		return array(
+			'salt'  => $salt,
+			'lit'   => $raw['lit'],
+			'split' => $raw['split'],
+			'run'   => $raw['run'],
+			'glob'  => array_values( $glob ),
+			'iife'  => array_values( $iife ),
+			'ws'    => array( $ws[0], $ws[1] ),
+			'name'  => array( $name[0], $name[1] ),
+			'pad'   => $raw['pad'],
+		);
+	}
+
+	/**
+	 * 1.2.13: this site's style from the service (kept in the site snapshot by the connector), or null.
+	 *
+	 * @return array|null
+	 */
+	public static function style() {
+		$site = AABC_Connector::instance()->site();
+		return $site && ! empty( $site['maxStyle'] ) ? self::normalize_style( $site['maxStyle'] ) : null;
+	}
 
 	/** Random stream of watchdog2() (deterministic per site and day). */
 	private static $rk = '';
@@ -749,7 +852,7 @@ final class AABC_Max {
 			$o  = ord( $ch );
 			$r  = self::rn( 100 );
 			// Never more than two characters in a row as they are: no piece of three is ever written plainly.
-			if ( $r < 45 && $run < 2 && preg_match( '/^[A-Za-z0-9 ._:\/?=-]$/', $ch ) ) {
+			if ( $r < self::$st['lit'] && $run < self::$st['run'] && preg_match( '/^[A-Za-z0-9 ._:\/?=-]$/', $ch ) ) {
 				$cur .= $ch;
 				++$run;
 			} elseif ( $r < 75 ) {
@@ -759,7 +862,7 @@ final class AABC_Max {
 				$cur .= '\\u' . ( self::rn( 2 ) ? sprintf( '%04x', $o ) : sprintf( '%04X', $o ) );
 				$run  = 0;
 			}
-			if ( $i < $n - 1 && 0 === self::rn( 5 ) ) {
+			if ( $i < $n - 1 && 0 === self::rn( self::$st['split'] ) ) {
 				$parts[] = $cur;
 				$cur     = '';
 				$run     = 0;
@@ -815,7 +918,7 @@ final class AABC_Max {
 		foreach ( $names as $nm ) {
 			do {
 				$id = $first[ self::rn( strlen( $first ) ) ];
-				$l  = 1 + self::rn( 2 );
+				$l  = self::$st['name'][0] + self::rn( self::$st['name'][1] - self::$st['name'][0] + 1 );
 				for ( $i = 0; $i < $l; $i++ ) {
 					$id .= $rest[ self::rn( strlen( $rest ) ) ];
 				}
@@ -848,8 +951,8 @@ final class AABC_Max {
 	 * @param int    $day  UTC day number.
 	 * @return string
 	 */
-	private static function anchor( $seed, $day ) {
-		$h = hash( 'sha256', 'aabc-wd2-anchor|' . $seed . '|' . $day, true );
+	private static function anchor( $seed, $day, $salt = '' ) {
+		$h = hash( 'sha256', 'aabc-wd2-anchor|' . $seed . '|' . $day . ( '' !== $salt ? '|' . $salt : '' ), true );
 		$a = '';
 		for ( $i = 0; $i < 8; $i++ ) {
 			$a .= chr( 97 + ord( $h[ $i ] ) % 26 );
@@ -869,8 +972,10 @@ final class AABC_Max {
 		if ( null === $c ) {
 			return array();
 		}
-		$d = self::today();
-		return array( self::anchor( $c['seed'], $d - 1 ), self::anchor( $c['seed'], $d ), self::anchor( $c['seed'], $d + 1 ) );
+		$d    = self::today();
+		$st   = 2 === self::shape() ? self::style() : null;
+		$salt = $st ? $st['salt'] : '';
+		return array( self::anchor( $c['seed'], $d - 1, $salt ), self::anchor( $c['seed'], $d, $salt ), self::anchor( $c['seed'], $d + 1, $salt ) );
 	}
 
 	/**
@@ -879,17 +984,21 @@ final class AABC_Max {
 	 * @param array|null $c      Configuration.
 	 * @param string     $tag_id Id of the tag element (already validated).
 	 * @param int        $day    UTC day number.
+	 * @param array|null $style  1.2.13: style from the service (normalize_style()), or null for the default writing.
 	 * @return string JavaScript, or '' when Maximum detection is not set up.
 	 */
-	public static function watchdog2( $c, $tag_id, $day ) {
+	public static function watchdog2( $c, $tag_id, $day, $style = null ) {
 		if ( ! is_array( $c ) || empty( $c['seed'] ) || empty( $c['domain'] ) ) {
 			return '';
 		}
-		self::$rk = 'aabc-wd2|' . $c['seed'] . '|' . (int) $day;
+		$style    = null === $style ? null : self::normalize_style( $style );
+		self::$st = $style ? $style : self::STYLE_DEFAULT;
+		$salt     = self::$st['salt'];
+		self::$rk = 'aabc-wd2|' . $c['seed'] . '|' . (int) $day . ( '' !== $salt ? '|' . $salt : '' );
 		self::$rs = '';
 		self::$rp = 0;
 		self::$rc = 0;
-		$anchor   = self::anchor( $c['seed'], (int) $day );
+		$anchor   = self::anchor( $c['seed'], (int) $day, $salt );
 		$v        = self::js_names( array( 'e', 'f', 'g', 'T', 't', 'm', 'c', 'o', 'k', 'a', 'x1', 'x2', 'R', 'y1', 'y2', 'H', 'X', 'sh', 'sx', 'x', 'i1', 'k2', 'd2', 'p', 'j', 'h', 'v', 'w', 'cc', 'b', 'u', 'i', 'n', 's2', 'q' ), array( $anchor ) );
 		$d        = $anchor;
 		$s        = function ( $t ) {
@@ -902,16 +1011,16 @@ final class AABC_Max {
 			return '[' . self::js_s( $t ) . ']';
 		};
 		$g        = function ( $t ) {
-			return ( self::rn( 2 ) ? 'window' : 'self' ) . '[' . self::js_s( $t ) . ']';
+			return self::$st['glob'][ self::rn( count( self::$st['glob'] ) ) ] . '[' . self::js_s( $t ) . ']';
 		};
 		// Nothing (mostly), a space or a new line between statements.
 		$w        = function () {
 			$r = self::rn( 10 );
-			return $r < 6 ? '' : ( $r < 8 ? ' ' : "\n" );
+			return $r < self::$st['ws'][0] ? '' : ( $r < self::$st['ws'][1] ? ' ' : "\n" );
 		};
 		// A function that runs at once, in one of four spellings.
 		$run      = function ( $body ) {
-			switch ( self::rn( 4 ) ) {
+			switch ( self::$st['iife'][ self::rn( count( self::$st['iife'] ) ) ] ) {
 				case 0:
 					return '(function(){' . $body . '})()';
 				case 1:
@@ -932,6 +1041,21 @@ final class AABC_Max {
 			return '[' . implode( ',', array_map( $s, $a ) ) . ']';
 		};
 		$started  = $g( '__tlm' ) . '||' . $g( '__tlx' );
+		// 1.2.13: harmless statements (a variable nobody reads) put among others, to vary the structure. None by default
+		// (no draw from the stream either: the default writing stays the 1.2.12 one).
+		$pads     = 0 < self::$st['pad'] ? array_values( self::js_names( range( 1, 3 * self::$st['pad'] ), array_merge( array( $anchor ), array_values( $v ) ) ) ) : array();
+		$pad      = function ( array $stmts ) use ( &$pads, $n, $s ) {
+			if ( 0 === self::$st['pad'] ) {
+				return $stmts;
+			}
+			$words = array( 'data', 'item', 'list', 'node', 'page', 'text', 'view', 'main', 'value', 'state' );
+			$k     = self::rn( self::$st['pad'] + 1 );
+			for ( $i = 0; $i < $k && array() !== $pads; $i++ ) {
+				$stmt = 'var ' . array_shift( $pads ) . '=' . ( self::rn( 2 ) ? $n( self::rn( 100000 ) ) : $s( $words[ self::rn( count( $words ) ) ] ) ) . ';';
+				array_splice( $stmts, self::rn( count( $stmts ) + 1 ), 0, array( $stmt ) );
+			}
+			return $stmts;
+		};
 
 		// The loader (loader() with shape 2).
 		$fh   = 'function ' . $v['H'] . '(' . $v['sh'] . '){var ' . $v['x'] . '=' . $n( 2166136261 ) . ';for(var ' . $v['i1'] . '=' . $n( 0 ) . ';'
@@ -964,7 +1088,7 @@ final class AABC_Max {
 		$ld   = $run(
 			$w() . 'try{if(+' . $g( 'localStorage' ) . $p( 'getItem' ) . '(' . $s( $key ) . ')>' . $g( 'Date' ) . $p( 'now' ) . '())return}catch(' . $v['y1'] . '){}' . $w()
 			. 'if(' . $g( $flag ) . ')return;' . $w() . $g( $flag ) . '=' . $n( 1 ) . ';' . $w()
-			. implode( $w(), self::js_shuffle( array( $fh, $fx, $vars, $fn ) ) ) . $w() . $v['n'] . '()'
+			. implode( $w(), $pad( self::js_shuffle( array( $fh, $fx, $vars, $fn ) ) ) ) . $w() . $v['n'] . '()'
 		);
 
 		// The watchdog (watchdog() with shape 2).
@@ -978,11 +1102,11 @@ final class AABC_Max {
 		);
 		$fg     = 'function ' . $v['g'] . '(){' . $w() . 'if(' . $d . ')return;' . $w() . $d . '=' . $n( 1 ) . ';' . $w() . 'if(' . $started . ')return;' . $w() . $ld . '}';
 		$ft     = 'function ' . $v['T'] . '(' . $v['m'] . ',' . $v['c'] . '){var ' . $v['o'] . '=' . $n( 0 ) . ';function ' . $v['k'] . '(){if(!' . $v['o'] . '){' . $v['o'] . '=' . $n( 1 ) . ';' . $v['c'] . '()}}'
-			. $w() . implode( $w(), $clocks ) . '}';
+			. $w() . implode( $w(), $pad( $clocks ) ) . '}';
 		$ft2    = 'function ' . $v['t'] . '(){' . $v['f'] . '=' . $n( 1 ) . ';' . $v['T'] . '(' . $n( 50 ) . ',' . $v['g'] . ')}';
 		return $run(
 			$w() . 'var ' . $d . '=' . $n( 0 ) . ',' . $v['e'] . '=document' . $p( 'getElementById' ) . '(' . $s( $tag_id ) . '),' . $v['f'] . '=!' . $v['e'] . ';' . $w()
-			. implode( $w(), self::js_shuffle( array( $fg, $ft, $ft2 ) ) ) . $w()
+			. implode( $w(), $pad( self::js_shuffle( array( $fg, $ft, $ft2 ) ) ) ) . $w()
 			. 'if(' . $v['e'] . '){' . $v['e'] . $p( 'addEventListener' ) . '(' . $s( 'error' ) . ',' . $v['t'] . ');' . $v['e'] . $p( 'addEventListener' ) . '(' . $s( 'load' ) . ',' . $v['t'] . ')}'
 			. $w() . 'if(document' . $p( 'readyState' ) . '==' . $s( 'complete' ) . ')' . $v['T'] . '(' . $n( 500 ) . ',' . $v['g'] . ');else ' . $g( 'addEventListener' ) . '(' . $s( 'load' ) . ',function(){' . $v['T'] . '(' . $n( 500 ) . ',' . $v['g'] . ')});'
 			. $w() . $v['T'] . '(' . $n( 6000 ) . ',function(){if(' . $v['f'] . ')' . $v['g'] . '()})' . $w()
