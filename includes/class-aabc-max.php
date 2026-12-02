@@ -27,7 +27,13 @@ final class AABC_Max {
 	const VERSION      = 'wp1';
 	const MAX_BODY     = 16384;
 	const DAY_MS       = 86400000;
-	const TR_DOWN      = 'antiadblock_core_max_down';
+	/**
+	 * The breaker (1.2.15): its value is the time it ends, checked here, so an object cache that keeps the entry past its
+	 * expiry cannot leave the forwarding off. New name: the old entry is never read again.
+	 */
+	const TR_DOWN      = 'antiadblock_core_max_down2';
+	const TR_DOWN_OLD  = 'antiadblock_core_max_down';
+	const DOWN_SECS    = 60;
 	const PATH_RE      = '#^/([a-z0-9]{6})/([A-Za-z0-9._~-]{1,160}(?:/[A-Za-z0-9._~/-]{0,200})?)$#D';
 	/** The shape of the daily addresses (the same rule as the .htaccess of the stand-alone file). */
 	const ROUTE_RE     = '^[a-z0-9][0-9][a-z0-9]{2}[0-9][a-z0-9]/(?:[A-Za-z0-9._-]*[0-9a-f]{16}[A-Za-z0-9._-]*|[0-9a-f]{8}(?:/.*)?)$';
@@ -138,7 +144,7 @@ final class AABC_Max {
 
 	public static function forget() {
 		delete_option( self::OPT );
-		delete_transient( self::TR_DOWN );
+		self::breaker_reset();
 	}
 
 	/**
@@ -297,6 +303,25 @@ final class AABC_Max {
 		return bin2hex( random_bytes( 12 ) );
 	}
 
+	/** Seconds the breaker still has to run (0 = off). A value from another version, or too far ahead, counts as off. */
+	private static function down_left() {
+		$until = get_transient( self::TR_DOWN );
+		if ( ! is_numeric( $until ) ) {
+			return 0;
+		}
+		$left = (int) $until - time();
+		return ( $left > 0 && $left <= self::DOWN_SECS ) ? $left : 0;
+	}
+
+	private static function trip() {
+		set_transient( self::TR_DOWN, time() + self::DOWN_SECS, self::DOWN_SECS );
+	}
+
+	private static function breaker_reset() {
+		delete_transient( self::TR_DOWN );
+		delete_transient( self::TR_DOWN_OLD );
+	}
+
 	/**
 	 * Signed request to the delivery server. Returns {status, headers, body} or null (unreachable, or 5xx).
 	 *
@@ -312,7 +337,7 @@ final class AABC_Max {
 	 */
 	private static function upstream( array $c, $method, $path, $query, $body, $ip, $cc, $timeout, $pass ) {
 		// The breaker spares visitors' requests; the service's check ($pass false) always measures for real.
-		if ( $pass && get_transient( self::TR_DOWN ) ) {
+		if ( $pass && self::down_left() > 0 ) {
 			return null;
 		}
 		$ts      = (string) time();
@@ -361,12 +386,12 @@ final class AABC_Max {
 			)
 		);
 		if ( is_wp_error( $res ) ) {
-			set_transient( self::TR_DOWN, 1, 60 );
+			self::trip();
 			return null;
 		}
 		$status = (int) wp_remote_retrieve_response_code( $res );
 		if ( $status < 100 || $status >= 500 ) {
-			set_transient( self::TR_DOWN, 1, 60 );
+			self::trip();
 			return null;
 		}
 		$keep = array( 'content-type', 'cache-control', 'vary', 'access-control-allow-origin', 'access-control-allow-methods', 'access-control-allow-headers', 'access-control-expose-headers', 'access-control-max-age', 'timing-allow-origin' );
@@ -549,6 +574,9 @@ final class AABC_Max {
 			$px               = self::prefix( $c['seed'], $d );
 			$up               = self::upstream( $c, 'GET', '/' . $px . '/aabc-ping', '', '', '', '', 4, false );
 			$res['outbound']  = null !== $up && 200 === $up['status'] && false !== strpos( $up['body'], '"ok":true' );
+			if ( $res['outbound'] ) {
+				self::breaker_reset(); // The service answers: visitors' requests go through again now.
+			}
 			$h                = self::h16( $c['seed'], $d );
 			$probe            = self::self_probe( $px, $h, '.selftest.js' );
 			$kind             = self::server_kind();
@@ -572,6 +600,7 @@ final class AABC_Max {
 			$res['ok']  = false;
 			$res['why'] = 'unknown_action';
 		}
+		$res['down'] = self::down_left(); // 1.2.15: the breaker's state, seen from the service.
 		self::json( $c, $res );
 	}
 

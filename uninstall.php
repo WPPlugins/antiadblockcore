@@ -38,6 +38,7 @@ function aabc_uninstall_blog() {
 	delete_transient( 'antiadblock_core_site_view' );
 	delete_transient( 'antiadblock_core_verify_wait' );
 	delete_transient( 'antiadblock_core_max_down' );
+	delete_transient( 'antiadblock_core_max_down2' );
 	wp_clear_scheduled_hook( 'antiadblock_core_refresh' );
 }
 
