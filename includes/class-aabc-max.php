@@ -787,7 +787,7 @@ final class AABC_Max {
 		if ( ! is_array( $name ) || 2 !== count( $name ) || ! isset( $name[0], $name[1] ) || ! $int( $name[0], 1, 3 ) || ! $int( $name[1], $name[0], 4 ) ) {
 			return null;
 		}
-		return array(
+		$out = array(
 			'salt'  => $salt,
 			'lit'   => $raw['lit'],
 			'split' => $raw['split'],
@@ -798,6 +798,32 @@ final class AABC_Max {
 			'name'  => array( $name[0], $name[1] ),
 			'pad'   => $raw['pad'],
 		);
+		// 1.2.14: how the strings are spelled (optional, all three or none). bare: % of the characters that would get an
+		// escape written as they are instead, in pieces of at most `run` characters (100: no backslash at all); esc: weights
+		// of the \xHH, \uHHHH and \u{H} escapes (0-9 each, at least one above 0); quo: the quotes a piece may use.
+		$ext = array( isset( $raw['bare'] ), isset( $raw['esc'] ), isset( $raw['quo'] ) );
+		if ( in_array( true, $ext, true ) ) {
+			if ( in_array( false, $ext, true ) || ! $int( $raw['bare'], 0, 100 ) ) {
+				return null;
+			}
+			$esc = $raw['esc'];
+			if ( ! is_array( $esc ) || 3 !== count( $esc ) || ! isset( $esc[0], $esc[1], $esc[2] ) || ! $int( $esc[0], 0, 9 ) || ! $int( $esc[1], 0, 9 ) || ! $int( $esc[2], 0, 9 ) || 0 === $esc[0] + $esc[1] + $esc[2] ) {
+				return null;
+			}
+			$quo = $raw['quo'];
+			if ( ! is_array( $quo ) || array() === $quo || count( $quo ) > 3 || count( array_unique( $quo ) ) !== count( $quo ) ) {
+				return null;
+			}
+			foreach ( $quo as $x ) {
+				if ( "'" !== $x && '"' !== $x && '`' !== $x ) {
+					return null;
+				}
+			}
+			$out['bare'] = $raw['bare'];
+			$out['esc']  = array( $esc[0], $esc[1], $esc[2] );
+			$out['quo']  = array_values( $quo );
+		}
+		return $out;
 	}
 
 	/**
@@ -840,6 +866,9 @@ final class AABC_Max {
 	 * @return string
 	 */
 	private static function js_s( $t ) {
+		if ( isset( self::$st['bare'] ) ) {
+			return self::js_s2( $t );
+		}
 		if ( '' === $t ) {
 			return 0 === self::rn( 2 ) ? "''" : '""';
 		}
@@ -872,6 +901,73 @@ final class AABC_Max {
 		$out     = array();
 		foreach ( $parts as $p ) {
 			$q     = self::rn( 2 ) ? "'" : '"';
+			$out[] = $q . $p . $q;
+		}
+		return 1 === count( $out ) ? $out[0] : '(' . implode( '+', $out ) . ')';
+	}
+
+	/**
+	 * 1.2.14: js_s() with the spelling settings of the style (bare, esc, quo). A list rule removed the watchdog by a quote
+	 * followed by an escape ('\x): which escapes and which quotes appear, and whether any appears at all, is now data.
+	 *
+	 * @param string $t ASCII text.
+	 * @return string
+	 */
+	private static function js_s2( $t ) {
+		$st  = self::$st;
+		$quo = function () use ( $st ) {
+			return $st['quo'][ self::rn( count( $st['quo'] ) ) ];
+		};
+		if ( '' === $t ) {
+			$q = $quo();
+			return $q . $q;
+		}
+		$ew    = $st['esc'];
+		$parts = array();
+		$cur   = '';
+		$run   = 0;
+		$n     = strlen( $t );
+		for ( $i = 0; $i < $n; $i++ ) {
+			$ch    = $t[ $i ];
+			$o     = ord( $ch );
+			$plain = 1 === preg_match( '/^[A-Za-z0-9 ._:\/?=-]$/', $ch );
+			if ( $plain && self::rn( 100 ) < $st['lit'] && $run < $st['run'] ) {
+				$cur .= $ch;
+				++$run;
+			} elseif ( $plain && self::rn( 100 ) < $st['bare'] ) {
+				// As it is, in a new piece when this one already has `run` plain characters in a row.
+				if ( $run >= $st['run'] ) {
+					$parts[] = $cur;
+					$cur     = '';
+					$run     = 0;
+				}
+				$cur .= $ch;
+				++$run;
+			} else {
+				$r = self::rn( $ew[0] + $ew[1] + $ew[2] );
+				if ( $r < $ew[0] ) {
+					$cur .= '\\x' . ( self::rn( 2 ) ? sprintf( '%02x', $o ) : sprintf( '%02X', $o ) );
+				} elseif ( $r < $ew[0] + $ew[1] ) {
+					$cur .= '\\u' . ( self::rn( 2 ) ? sprintf( '%04x', $o ) : sprintf( '%04X', $o ) );
+				} else {
+					$h    = self::rn( 2 ) ? dechex( $o ) : strtoupper( dechex( $o ) );
+					$cur .= '\\u{' . str_repeat( '0', self::rn( 3 ) ) . $h . '}';
+				}
+				$run = 0;
+			}
+			if ( $i < $n - 1 && '' !== $cur && 0 === self::rn( $st['split'] ) ) {
+				$parts[] = $cur;
+				$cur     = '';
+				$run     = 0;
+			}
+		}
+		$parts[] = $cur;
+		$out     = array();
+		foreach ( $parts as $p ) {
+			if ( '' === $p ) {
+				continue;
+			}
+			$q     = $quo();
 			$out[] = $q . $p . $q;
 		}
 		return 1 === count( $out ) ? $out[0] : '(' . implode( '+', $out ) . ')';
